@@ -1,0 +1,30 @@
+# Secrets
+.env
+.env.*
+
+# Local data (SQLite database, imported mails)
+data/
+backend/data/
+
+# Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Evals: generated files, which contain real mails
+evals/mails*.csv
+evals/api_cache.json
+evals/folders.csv
+evals/report*.md
+evals/results_detail*.csv
+evals/detail_*.csv
+evals/description_sample.txt
+evals/maildir/
+
+# Frontend
+frontend/node_modules/
+frontend/.next/
+frontend/out/
+frontend/next-env.d.ts
+*.tsbuildinfo
