@@ -1,0 +1,21 @@
+[project]
+name = "mail-filter-backend"
+version = "0.1.0"
+description = "Backend of the local mail sorting app"
+requires-python = ">=3.11"
+dependencies = [
+    "fastapi",
+    "uvicorn",
+    "sqlmodel",
+    "imapclient",
+    "httpx",
+    "keyring",
+    "keyrings.alt",
+    "python-dotenv",
+]
+
+[dependency-groups]
+dev = ["pytest"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
