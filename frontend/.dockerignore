@@ -1,0 +1,12 @@
+node_modules
+.next
+out
+next-env.d.ts
+*.tsbuildinfo
+Dockerfile
+.dockerignore
+README.md
+
+# Secrets and local env: provided at build/run time, never in the image
+.env
+.env.*

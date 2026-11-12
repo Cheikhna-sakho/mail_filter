@@ -1,0 +1,12 @@
+.venv
+__pycache__
+*.pyc
+.pytest_cache
+data
+tests
+Dockerfile
+.dockerignore
+
+# Secrets and local env: provided at runtime, never in the image
+.env
+.env.*
