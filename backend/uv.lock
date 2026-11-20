@@ -433,6 +433,7 @@ dependencies = [
     { name = "imapclient" },
     { name = "keyring" },
     { name = "keyrings-alt" },
+    { name = "mailtext" },
     { name = "python-dotenv" },
     { name = "sqlmodel" },
     { name = "uvicorn" },
@@ -450,6 +451,7 @@ requires-dist = [
     { name = "imapclient" },
     { name = "keyring" },
     { name = "keyrings-alt" },
+    { name = "mailtext", editable = "../shared" },
     { name = "python-dotenv" },
     { name = "sqlmodel" },
     { name = "uvicorn" },
@@ -457,6 +459,11 @@ requires-dist = [
 
 [package.metadata.requires-dev]
 dev = [{ name = "pytest" }]
+
+[[package]]
+name = "mailtext"
+version = "0.1.0"
+source = { editable = "../shared" }
 
 [[package]]
 name = "more-itertools"

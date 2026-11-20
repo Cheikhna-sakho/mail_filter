@@ -92,3 +92,14 @@ def test_header_only_for_large_mails():
     e = extract(b"From: a@exemple.fr\r\nSubject: gros fichier\r\n\r\n")
     assert e["subject"] == "gros fichier"
     assert e["excerpt"] == ""
+
+
+def test_the_app_uses_the_shared_extraction():
+    """One implementation only (shared/mailtext), also imported by the evals: what they
+    measure is the text stored here."""
+    import mailtext
+
+    from app.mails import extraction
+    assert extraction.extract is mailtext.extract
+    assert extraction.message_text is mailtext.message_text
+    assert config.EXCERPT_LENGTH == mailtext.EXCERPT_LENGTH

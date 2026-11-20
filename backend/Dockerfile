@@ -1,4 +1,6 @@
 # syntax=docker/dockerfile:1
+# Build context: the repository root (see docker-compose.yml), because the backend
+# depends on shared/mailtext, the text extraction it has in common with evals/.
 
 FROM python:3.11-slim
 
@@ -18,10 +20,12 @@ ENV PYTHONUNBUFFERED=1 \
 WORKDIR /app
 
 # Dependencies first: this layer is reused as long as the lock file does not change.
-COPY pyproject.toml uv.lock ./
+# shared/ sits where the lock file expects it: ../shared, seen from /app.
+COPY shared /shared
+COPY backend/pyproject.toml backend/uv.lock ./
 RUN uv sync --frozen --no-dev
 
-COPY app ./app
+COPY backend/app ./app
 
 # Unprivileged user, owner of the two volumes.
 RUN useradd --create-home --uid 1000 app && \

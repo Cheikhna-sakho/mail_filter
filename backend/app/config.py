@@ -3,6 +3,8 @@
 import os
 from pathlib import Path
 
+import mailtext
+
 BACKEND_DIR = Path(__file__).resolve().parent.parent
 DB_PATH = Path(os.environ.get("MAILFILTER_DB", BACKEND_DIR / "data" / "app.db"))
 
@@ -14,7 +16,7 @@ MAX_MESSAGE_SIZE = 3_000_000       # above this (large attachments), only the he
 CONNECTION_TIMEOUT_S = 30
 
 # --- Extraction
-EXCERPT_LENGTH = 1500              # body characters kept per mail
+EXCERPT_LENGTH = mailtext.EXCERPT_LENGTH   # body characters kept per mail: set in shared/mailtext, same value in the evals
 
 # Folders excluded from the import: Sent, Trash, Spam, Drafts (+ Gmail virtual folders).
 # IMAP "special-use" flags (RFC 6154), compared in lowercase.

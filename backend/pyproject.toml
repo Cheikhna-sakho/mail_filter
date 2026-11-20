@@ -12,7 +12,12 @@ dependencies = [
     "keyring",
     "keyrings.alt",
     "python-dotenv",
+    "mailtext",
 ]
+
+[tool.uv.sources]
+# Text extraction shared with evals/ (standard library only).
+mailtext = { path = "../shared", editable = true }
 
 [dependency-groups]
 dev = ["pytest"]
