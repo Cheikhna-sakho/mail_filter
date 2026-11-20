@@ -53,18 +53,27 @@ def assign_splits(mails, shares=config.SPLIT_SHARES) -> None:
             m["split"] = "test"
 
 
+def spread(mails, maximum: int) -> list:
+    """At most `maximum` mails, evenly spaced in the list (sorted by date by the caller)."""
+    if len(mails) <= maximum:
+        return list(mails)
+    return [mails[i * len(mails) // maximum] for i in range(maximum)]
+
+
 def finalize(all_mails, max_per_folder: int, min_per_folder: int, one_in: int = config.HOLDOUT_ONE_IN):
     """From every mail read in the source to the rows of mails.csv. Returns (mails, stats).
 
     - mails filed in several folders, duplicates and mails without a date are dropped;
-    - each folder keeps its `max_per_folder` most recent mails;
+    - a folder with more than `max_per_folder` mails keeps that many, evenly spread over
+      its whole life (keeping only the most recent ones would leave a large folder without
+      any old mail, so without history);
     - folders with fewer than `min_per_folder` mails, and the held-out folders, become the
       "no folder" class (their real folder is kept in `original_folder`);
     - the temporal split is assigned."""
     ambiguous = ambiguous_ids(all_mails)
     undated = sum(1 for m in all_mails if not m["date"])
     by_folder, seen = {}, set()
-    for m in sorted(all_mails, key=lambda m: (m["date"], m["message_id"]), reverse=True):  # most recent first
+    for m in sorted(all_mails, key=lambda m: (m["date"], m["message_id"])):  # oldest first
         if not m["date"] or m["message_id"] in ambiguous or m["message_id"] in seen:
             continue
         seen.add(m["message_id"])
@@ -77,7 +86,7 @@ def finalize(all_mails, max_per_folder: int, min_per_folder: int, one_in: int = 
 
     final = []
     for folder, ms in by_folder.items():
-        for m in ms[:max_per_folder]:
+        for m in spread(ms, max_per_folder):
             row = dict(m, original_folder="")
             if folder in small or folder in held:
                 row["original_folder"], row["folder"] = folder, config.NO_FOLDER

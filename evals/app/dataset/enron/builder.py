@@ -48,7 +48,7 @@ def build_from_enron(args):
     for folder_path, subfolders, files in os.walk(root):
         subfolders.sort()
         folder = os.path.relpath(folder_path, root).replace(os.sep, "/")
-        if folder == "." or folder.lower() in IGNORED_FOLDERS:
+        if folder == "." or folder.split("/")[0].lower() in IGNORED_FOLDERS:
             continue
         for name in sorted(files):
             all_mails.append(read_mail(os.path.join(folder_path, name), folder))

@@ -1,7 +1,7 @@
 import unittest
 
 from app import config
-from app.dataset.selection import ambiguous_ids, assign_splits, finalize, held_out
+from app.dataset.selection import ambiguous_ids, assign_splits, finalize, held_out, spread
 
 from .helpers import NONE, mail
 
@@ -70,12 +70,13 @@ class FinalizeTest(unittest.TestCase):
         self.assertEqual({m["original_folder"] for m in final if m["folder"] == NONE}, set(stats["held_out"]))
         self.assertFalse(set(stats["held_out"]) & {m["folder"] for m in final})
 
-    def test_most_recent_mails_kept_per_folder(self):
+    def test_a_large_folder_keeps_mails_from_its_whole_life(self):
         mails = [dated("A", d) for d in range(30)] + [dated("B", d) for d in range(30)]
         final, _ = finalize(mails, max_per_folder=10, min_per_folder=5, one_in=0)
         kept = sorted(m["date"] for m in final if m["folder"] == "A")
-        self.assertEqual(len(kept), 10)
-        self.assertEqual(kept[0], sorted(m["date"] for m in mails if m["folder"] == "A")[-10])
+        every = sorted(m["date"] for m in mails if m["folder"] == "A")
+        self.assertEqual(kept, every[::3])
+        self.assertEqual(spread(list(range(7)), 10), list(range(7)))
 
     def test_mails_in_several_folders_duplicates_and_undated_are_dropped(self):
         mails = [dated("A", d) for d in range(10)] + [dated("B", d) for d in range(10)]

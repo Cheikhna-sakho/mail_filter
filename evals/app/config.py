@@ -111,7 +111,7 @@ def parse_args(argv=None) -> argparse.Namespace:
     p.add_argument("--port", type=int, default=993)
     p.add_argument("--user", required=True, help="your mail address")
     p.add_argument("--folders", help="comma-separated list of folders (otherwise: all except system folders)")
-    p.add_argument("--max-per-folder", type=int, default=40, help="most recent mails kept per folder (default 40)")
+    p.add_argument("--max-per-folder", type=int, default=40, help="mails kept per folder, spread over its whole life (default 40)")
     p.add_argument("--min-per-folder", type=int, default=5,
                    help="smaller folders go to the \"no folder\" class (default 5)")
     p.add_argument("--output", default=os.path.join("private", "mails.csv"),
@@ -122,7 +122,7 @@ def parse_args(argv=None) -> argparse.Namespace:
                             description="Converts an Enron mailbox (maildir) to a test CSV.")
     p.add_argument("--maildir", default="maildir", help="maildir/ folder of the corpus (default: ./maildir)")
     p.add_argument("--user", required=True, help="e.g. williams-w3, farmer-d, lokay-m, kitchen-l, beck-s")
-    p.add_argument("--max-per-folder", type=int, default=40, help="most recent mails kept per folder (default 40)")
+    p.add_argument("--max-per-folder", type=int, default=40, help="mails kept per folder, spread over its whole life (default 40)")
     p.add_argument("--min-per-folder", type=int, default=5,
                    help="smaller folders go to the \"no folder\" class (default 5)")
     p.add_argument("--output", help="default datasets/enron-<user>/mails.csv")

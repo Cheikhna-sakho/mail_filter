@@ -19,15 +19,32 @@ And two **cascades**, cheapest method first:
 
 All you need is Python 3.8 or later. There is nothing to install.
 
+Three rules make the figures defensible:
+
+1. **A temporal split.** The oldest mails are the *history* (what the owner had already filed; never
+   tested), the next ones the *validation* split, the most recent ones the *test* split. With
+   `--chronological`, a method only ever sees mails older than the one it sorts.
+2. **A "no folder" class.** Some mails come from folders the methods are never shown (folders too
+   small to be learned, and about one folder in five held out on purpose). The right answer for them is
+   to leave the mail "to sort": this measures whether a method knows when it does not know.
+3. **Thresholds chosen on validation, verified on test.** A confidence threshold is a setting. It is
+   chosen on the validation split, then applied once to the test split; every rate comes with its
+   count and its 95% confidence interval (Wilson).
+
 ## Structure
 
 ```
 evals/
+├── datasets/                  PUBLIC datasets, versioned: mails, descriptions, API answers, report
 ├── example/sample_mails.csv   60 fictional mails to try the evals
+├── private/                   your real mails (ignored by git, created by dataset-imap)
+├── tests/                     unit tests, no network
 └── app/
     ├── main.py                entry point: one command per step
-    ├── config.py              every setting: constants, environment (keys, models, prices), command line
+    ├── config.py              every setting: split, thresholds, environment (keys, models, prices), command line
+    ├── privacy.py             what may be sent to an API, and the pseudonyms of --anonymize
     ├── dataset/               building and reading the dataset (mails.csv, folders.csv)
+    │   ├── selection.py       temporal split, "no folder" class
     │   ├── imap/              from a real mailbox, read-only
     │   └── enron/             from the Enron corpus
     ├── prepare/               folders.csv: the folders and their descriptions
@@ -36,23 +53,73 @@ evals/
     │   ├── jev/               jev.md
     │   ├── llm/               llm.md
     │   └── history/           history.md (embeddings + nearest neighbors)
-    ├── evaluation/            choosing the mails to test, running the methods, metrics
+    ├── evaluation/            running the methods, metrics (Wilson), choice of the thresholds
     ├── report/                report.md (one function per section) and results_detail.csv
-    └── api/                   HTTP client with retries, cache of the answers, LLM call
+    └── api/                   HTTP client with retries, cache of the answers
 ```
 
 Every command is run from this `evals/` folder: `python3 -m app.main <command>`.
 `python3 -m app.main <command> --help` lists the options of a command.
+The text of a mail (excerpt, text shown to the models) comes from `shared/mailtext`, the function the
+app itself uses.
+
+Tests: `python3 -m unittest discover -s tests -t .`
 
 ---
 
-## 1. Build the dataset from your already-filed mails
+## The public baseline: Enron
+
+One mailbox of the public Enron corpus (`lokay-m`, English mails), 1,062 mails, 9 folders, in
+chronological mode. Everything is versioned in [`datasets/enron-lokay-m/`](datasets/enron-lokay-m/):
+the mails, the folder descriptions, every API answer and the [report](datasets/enron-lokay-m/report.md).
+The report is rebuilt from the repository alone, without a key:
+
+```bash
+python3 -m app.main run --dataset datasets/enron-lokay-m --chronological --curve --offline
+```
+
+On the 213 test mails (173 with a folder, 40 "no folder"), figures of that report:
+
+| | Every answer taken: correct (173 mails with a folder) | Filing alone, threshold chosen on validation: filed | Correct among filed |
+|---|---|---|---|
+| History (nearest neighbors) | 80.9% [74.4–86.1] | 38.0% [31.8–44.7] (81/213), threshold 0.85 | 96.3% [89.7–98.7] (78/81) |
+| Jev (English criteria) | 57.8% [50.4–64.9] | no threshold reaches 95% on validation | — |
+| LLM (`mistral-small-latest`) | 45.1% [37.9–52.5] | no threshold reaches 95% on validation | — |
+| Sender rules | 95.8% [88.3–98.6] on the 71 mails they cover | 35.7% [29.6–42.3] (76/213) | 89.5% [80.6–94.6] (68/76) |
+
+What this does and does not show:
+
+- On this mailbox, only the history reaches the 95% target when it files alone, on about four mails in ten.
+  The interval goes down to 89.7%: 81 filed mails are too few to promise 95%.
+- Jev and the LLM are overconfident here: at a stated confidence of 0.9 or more, Jev is right 64.5%
+  [54.4–73.5] of the time and the LLM 36.8% [30.6–43.5].
+- The rules file 5 of the 40 "no folder" mails (a known sender writing about something new), which pulls the
+  rules → history cascade down to 90.1% [83.1–94.4] correct among filed. A rule is not safe just because it has no AI.
+- The comparison is not on equal terms: two test folders did not exist in the history, so Jev and the LLM
+  only had their name, and the descriptions were written by the LLM without proofreading.
+- **One mailbox, in English.** Nothing here says how the methods behave on French mails: that is what the
+  private dataset is for.
+
+## 1. Build a dataset
+
+### From the Enron corpus (public)
+
+```bash
+# ≈ 420 MB, 1.7 GB once extracted
+curl -LO https://www.cs.cmu.edu/~enron/enron_mail_20150507.tar.gz && tar xzf enron_mail_20150507.tar.gz
+python3 -m app.main dataset-enron --maildir maildir --user lokay-m --max-per-folder 150
+```
+
+The dataset is written to `datasets/enron-<user>/mails.csv`. Each mail keeps the folder its owner had
+filed it in.
+
+### From your own mailbox (private)
 
 ```bash
 # See the available folders
 python3 -m app.main dataset-imap --server imap.gmail.com --user you@gmail.com --list
 
-# Export (40 most recent mails per folder, by default)
+# Export (40 most recent mails per folder, by default) to private/mails.csv
 python3 -m app.main dataset-imap --server imap.gmail.com --user you@gmail.com
 ```
 
@@ -62,17 +129,17 @@ python3 -m app.main dataset-imap --server imap.gmail.com --user you@gmail.com
 - Folders are opened **read-only**: nothing is modified.
 - You can choose the folders: `--folders "Invoices,Bank,Client Dupont"`.
 - The password is prompted for, or read from the `IMAP_PASSWORD` environment variable.
-- A mail filed in several folders (common with Gmail labels) is discarded, because it has no single answer.
 
-**Goal: about 200 mails, spread over at least 5 folders.** No sorted folders? You can fill in `mails.csv` by hand (columns `folder`, `subject`, `sender_address`, `excerpt`). You can also try the evals with the 60 fictional mails of `example/sample_mails.csv`.
+### What both builders do
 
-The full column list of `mails.csv` is: `message_id`, `folder`, `date`, `sender_name`, `sender_address`, `subject`, `excerpt`.
+- A mail filed in several folders (common with Gmail labels) is discarded, because it has no single answer; so is a mail without a date.
+- Each folder keeps at most `--max-per-folder` mails. Enron: spread evenly over the whole life of the folder, so that a large folder keeps old mails. IMAP: only the most recent ones are downloaded, so a large folder may have little or no history; raise the limit if that happens.
+- Folders with fewer than `--min-per-folder` mails, and about one folder in five (chosen by a hash of its name, so always the same ones), become the **"no folder" class**; their real folder stays in the `original_folder` column.
+- The `split` column is set from the dates: 60% oldest → `history`, next 20% → `validation`, last 20% → `test` (`SPLIT_SHARES` in `app/config.py`). The two cut-off dates are the same for every folder.
 
-A public alternative is the Enron corpus, where each mail keeps the folder its owner had filed it in:
+Columns of `mails.csv`: `message_id`, `folder`, `original_folder`, `split`, `date` (UTC), `sender_name`, `sender_address`, `subject`, `excerpt`. A hand-written file only needs `folder`, `subject`, and ideally `date`, `sender_address`, `excerpt`: the split is then computed when the file is read. You can try the evals with the 60 fictional mails of `example/sample_mails.csv`.
 
-```bash
-python3 -m app.main dataset-enron --maildir ~/data/maildir --user lokay-m
-```
+**Goal: a few hundred mails, over at least 5 folders.** With fewer than about a hundred test mails, the confidence intervals are too wide to conclude anything.
 
 ## 2. Configure the keys
 
@@ -86,51 +153,61 @@ export LLM_API_KEY="your-mistral-key"          # https://console.mistral.ai (LLM
 ```
 
 A method whose key is missing is skipped. The full list of variables is at the top of `app/config.py`.
+The keys of the root `.env` are not read automatically: `set -a; . ../.env; set +a`.
 
 ## 3. Describe the folders
 
 ```bash
-python3 -m app.main prepare --mails mails.csv --generate-descriptions
+python3 -m app.main prepare --dataset datasets/enron-lokay-m --generate-descriptions
 ```
 
 This command creates `folders.csv` (columns `folder`, `mail_count`, `description_fr`, `description_en`). The LLM writes one sentence of description per folder in it, in French and in English. **Proofread it and fix it if needed**, because a good description improves the sorting a lot.
 
-The mails used to write the descriptions are then **excluded from the test** (they are listed in `description_sample.txt`), so as not to skew the result.
+A description is written from the oldest mails of the folder, taken **in the history split only**: no validation or test mail ever helps to write it.
 
 Without an LLM key, run `prepare` without `--generate-descriptions`, then fill in the descriptions by hand.
 
 ## 4. Run the evals
 
 ```bash
-python3 -m app.main run --mails mails.csv --limit 30   # quick trial
-python3 -m app.main run --mails mails.csv              # full test
+python3 -m app.main run --dataset datasets/enron-lokay-m --chronological --limit 30   # quick trial
+python3 -m app.main run --dataset datasets/enron-lokay-m --chronological --curve      # full test
 ```
+
+`--dataset DIR` reads and writes every file in that folder (`mails.csv`, `folders.csv`,
+`api_cache.json.gz`, `report.md`, `results_detail.csv`). Without it, the files are those of the current
+folder, or the ones given with `--mails`, `--folders`, `--cache`, `--report`, `--detail`.
 
 Useful options:
 
-- `--chronological`: rules and history only see the mails older than the tested one, as in real life;
+- `--chronological`: rules and history only see the mails older than the tested one, as in real life. **Always use it for a figure you intend to quote**; without it the report says "leave-one-out" and is optimistic;
+- `--target-precision 0.95`: the share of correct mails wanted among the mails filed automatically. Each threshold is chosen on the validation split to reach it;
 - `--curve`: how many filed mails per folder the history needs to become reliable;
-- `--no-llm`: do not call the LLM for classification.
+- `--no-llm`: do not call the LLM for classification;
+- `--offline`: send nothing, only use the answers already in the cache (no key needed).
 
-Cost of a full test on 200 mails: **less than one cent** for Jev, and a few cents for the LLM. Responses are kept in `api_cache.json`: re-running the evals costs nothing.
+Cost of a full test on a few hundred mails: a few cents in all. Responses are kept in the cache: re-running the evals costs nothing.
 
 ## 5. Read the results
 
 - `report.md`: the summary.
-  - Table 1: accuracy and cost of each method, including the score **on the mails that no rule covers**. That is where a model is really useful.
-  - Table 2: **the key figure**. For each confidence threshold, the share of mails that Jev files on its own, and its accuracy on those mails.
-  - Table 3: the cascade with the LLM, compared with the LLM alone.
-  - Table 3 bis: the cascade without LLM (rules → history → Jev), and the calibration of the history.
-  - Table 3 ter (`--curve`): the learning curve of the history.
-  - Tables 4 and 5: the score per folder, and the folders that Jev confuses.
-- `results_detail.csv`: every mail, with the prediction of each method. Open it in a spreadsheet to see the errors.
+  - Section 1: accuracy and cost of each method when every answer is taken, including the score **on the mails that no rule covers**. This says how good the suggestions are.
+  - Section 2: **the key table**. For each method, the threshold chosen on validation, then on the test split the share of mails it files on its own, how often it is right, and how many "no folder" mails it files anyway.
+  - Section 3: calibration. When a method says 0.9, is it right 9 times out of 10?
+  - Section 4: the cascade without LLM (rules → history → Jev → "to sort"), with the thresholds of section 2.
+  - Section 5: the cascade with the LLM, against the LLM alone.
+  - Section 6 (`--curve`): the learning curve of the history.
+  - Sections 7 and 8: the score per folder, and the folders that get confused.
+- `results_detail.csv`: every tested mail, with the prediction of each method. Open it in a spreadsheet to see the errors.
 
-**How to decide:**
-
-- A method exceeds **95%** accuracy while filing at least 60% of the mails: it does the job in French.
-- EN criteria clearly beat FR criteria: in the app, keep the folder descriptions in English.
-- The cascade reaches the accuracy of the LLM alone for a fraction of its cost: the rules → Jev → LLM architecture is validated.
+Every rate is written `93.2% [89.1–95.9] (191/205)`: the rate, its 95% Wilson interval, the counts.
+**How to decide:** a method can file on its own if, on the **test** split, the lower end of the interval
+of "correct among filed" is still acceptable to you, and if it leaves the "no folder" mails alone.
 
 ## Privacy
 
-Everything stays on your computer, except the sender, the subject and the first 1,500 characters of each tested mail. This text is sent to TypeSafe (Jev) and to the LLM provider. `mails.csv` and `api_cache.json` contain your mails: do not share them, and delete them once the test is done.
+- **Public or fictional datasets** (`datasets/`, `example/`) are sent as they are: sender, subject and the first 1,500 characters of each mail go to TypeSafe (Jev) and to the LLM / embeddings provider.
+- **Any other dataset is made of real mails: nothing is sent.** The API methods are skipped, unless you add `--anonymize`: sender names and addresses become stable pseudonyms (`Contact 12 <contact12@domaine3.example>`: the same sender keeps the same pseudonym, so rules and history still work), and addresses, links, phone numbers and long numbers are removed from the subjects and bodies, as well as every sender name of the dataset. Add your own name and others with `--extra-names "First,Last"`.
+- `--anonymize` is a best effort, not a guarantee: a person named only inside a body, who never wrote to the mailbox, is not known to the tool and stays in the text. Read a few pseudonymized mails before sending anything.
+- Everything derived from real mails (`mails.csv`, the cache, the report, the detail) is written under `private/` and ignored by git, wherever it is under `evals/`. Do not share these files, and delete them once the test is done.
+- Nothing in this repository documents how TypeSafe or Mistral store and use what they receive: read their terms before sending real mails, even pseudonymized.
