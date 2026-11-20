@@ -69,36 +69,54 @@ Tests: `python3 -m unittest discover -s tests -t .`
 
 ## The public baseline: Enron
 
-One mailbox of the public Enron corpus (`lokay-m`, English mails), 1,062 mails, 9 folders, in
-chronological mode. Everything is versioned in [`datasets/enron-lokay-m/`](datasets/enron-lokay-m/):
-the mails, the folder descriptions, every API answer and the [report](datasets/enron-lokay-m/report.md).
-The report is rebuilt from the repository alone, without a key:
+Two mailboxes of the public Enron corpus (English mails), in chronological mode. Everything is versioned:
+the mails, the folder descriptions, every API answer and the report.
+
+| | Mails | Folders | Test mails | Report |
+|---|---|---|---|---|
+| **L** [`datasets/enron-lokay-m/`](datasets/enron-lokay-m/) | 1,062 | 9 | 213 (40 "no folder") | [report](datasets/enron-lokay-m/report.md) |
+| **K** [`datasets/enron-kitchen-l/`](datasets/enron-kitchen-l/) | 2,818 | 35 | 564 (41 "no folder") | [report](datasets/enron-kitchen-l/report.md) |
+
+Each report is rebuilt from the repository alone, without a key:
 
 ```bash
 python3 -m app.main run --dataset datasets/enron-lokay-m --chronological --curve --offline
+python3 -m app.main run --dataset datasets/enron-kitchen-l --chronological --curve --offline
 ```
 
-On the 213 test mails (173 with a folder, 40 "no folder"), figures of that report:
+Figures of those reports, on the test split, with the 95% Wilson interval:
 
-| | Every answer taken: correct (173 mails with a folder) | Filing alone, threshold chosen on validation: filed | Correct among filed |
-|---|---|---|---|
-| History (nearest neighbors) | 80.9% [74.4–86.1] | 38.0% [31.8–44.7] (81/213), threshold 0.85 | 96.3% [89.7–98.7] (78/81) |
-| Jev (English criteria) | 57.8% [50.4–64.9] | no threshold reaches 95% on validation | — |
-| LLM (`mistral-small-latest`) | 45.1% [37.9–52.5] | no threshold reaches 95% on validation | — |
-| Sender rules | 95.8% [88.3–98.6] on the 71 mails they cover | 35.7% [29.6–42.3] (76/213) | 89.5% [80.6–94.6] (68/76) |
+| | L: correct, every answer taken | L: filing alone at the threshold chosen on validation | K: correct, every answer taken | K: filing alone |
+|---|---|---|---|---|
+| History (nearest neighbors) | 80.9% [74.4–86.1] | files 38.0% of the mails, 96.3% [89.7–98.7] correct (78/81) | 49.1% [44.9–53.4] | no threshold reaches 95% on validation |
+| Jev | 57.8% [50.4–64.9] | no threshold reaches 95% | 30.2% [26.4–34.3] | no threshold reaches 95% |
+| LLM (`mistral-small-latest`) | 45.1% [37.9–52.5] | no threshold reaches 95% | 18.7% [15.6–22.4] | no threshold reaches 95% |
+| Sender rules, on the mails they cover | 95.8% [88.3–98.6] (68/71) | — | 55.6% [39.6–70.5] (20/36) | — |
 
-What this does and does not show:
+The cascade rules → history, four ways of using the rules (section 4 of each report; filed, then correct among filed):
 
-- On this mailbox, only the history reaches the 95% target when it files alone, on about four mails in ten.
-  The interval goes down to 89.7%: 81 filed mails are too few to promise 95%.
-- Jev and the LLM are overconfident here: at a stated confidence of 0.9 or more, Jev is right 64.5%
-  [54.4–73.5] of the time and the LLM 36.8% [30.6–43.5].
-- The rules file 5 of the 40 "no folder" mails (a known sender writing about something new), which pulls the
-  rules → history cascade down to 90.1% [83.1–94.4] correct among filed. A rule is not safe just because it has no AI.
-- The comparison is not on equal terms: two test folders did not exist in the history, so Jev and the LLM
-  only had their name, and the descriptions were written by the LLM without proofreading.
-- **One mailbox, in English.** Nothing here says how the methods behave on French mails: that is what the
-  private dataset is for.
+| Use of the rules | L | K |
+|---|---|---|
+| A rule files as soon as it applies | 52.1% filed, 90.1% [83.1–94.4] correct; target missed on validation | 6.4% filed, 55.6% [39.6–70.5] correct; target missed on validation |
+| Only if the history proposes the same folder | 47.4% filed, 93.1% [86.4–96.6] correct | 0.2% filed (1 mail, wrong) |
+| Only into a contact folder | no contact folder: same as the history alone | 0 mail filed; target missed on validation |
+| No rule: the history alone | 38.0% filed, 96.3% [89.7–98.7] correct | 0 mail filed; target missed on validation |
+
+What holds on both mailboxes, and what does not:
+
+- **Holds**: the order of the methods (history, then Jev, then the LLM), and the overconfidence of Jev and the
+  LLM. At a stated confidence of 0.9 or more, Jev is right 64.5% (L) and 41.3% (K) of the time, the LLM 36.8% and 17.7%.
+- **Does not hold**: filing alone at 95%. The history reaches it on L, on about four mails in ten, with an
+  interval going down to 89.7%. On K nothing reaches it; at a confidence of 0.9 or more the history is right
+  75.4% [62.9–84.8] of the time. K is harder: 35 folders, nine of which only appear in the test period.
+- **Rules**: they are the weak stage on both. Asking the history to agree helps on L without reaching the
+  target on the test split (93.1%), and files almost nothing on K. Restricting them to contact folders
+  could not be tested properly: these mailboxes have almost no contact folder (see `DECISIONS.md`, 4 and 5).
+- The comparison is not on equal terms: folders created after the history have no description, so Jev and
+  the LLM only get their name, and the descriptions were written by the LLM. They are waiting to be
+  proofread (`folders_review.md` in each dataset); changing them means running Jev and the LLM again.
+- **Two mailboxes, in English.** Nothing here says how the methods behave on French mails: that is what
+  the private dataset is for.
 
 ## 1. Build a dataset
 
@@ -161,11 +179,17 @@ The keys of the root `.env` are not read automatically: `set -a; . ../.env; set 
 python3 -m app.main prepare --dataset datasets/enron-lokay-m --generate-descriptions
 ```
 
-This command creates `folders.csv` (columns `folder`, `mail_count`, `description_fr`, `description_en`). The LLM writes one sentence of description per folder in it, in French and in English. **Proofread it and fix it if needed**, because a good description improves the sorting a lot.
+This command creates `folders.csv` (columns `folder`, `type`, `mail_count`, `description_fr`, `description_en`)
+and `folders_review.md`, a readable copy to proofread (descriptions, type, who writes in each folder). The LLM writes one sentence of description per folder in it, in French and in English. **Proofread it and fix it if needed**, because a good description improves the sorting a lot.
 
 A description is written from the oldest mails of the folder, taken **in the history split only**: no validation or test mail ever helps to write it.
 
+The `type` column is yours to fill: `contact` when the folder is decided by *who* writes, `topic` (the default)
+when it is decided by *what* the mail is about. It is never overwritten. The report uses it to test sender
+rules that only file into contact folders.
+
 Without an LLM key, run `prepare` without `--generate-descriptions`, then fill in the descriptions by hand.
+Running `prepare` again without the option keeps your descriptions and refreshes `folders_review.md`.
 
 ## 4. Run the evals
 
@@ -194,7 +218,7 @@ Cost of a full test on a few hundred mails: a few cents in all. Responses are ke
   - Section 1: accuracy and cost of each method when every answer is taken, including the score **on the mails that no rule covers**. This says how good the suggestions are.
   - Section 2: **the key table**. For each method, the threshold chosen on validation, then on the test split the share of mails it files on its own, how often it is right, and how many "no folder" mails it files anyway.
   - Section 3: calibration. When a method says 0.9, is it right 9 times out of 10?
-  - Section 4: the cascade without LLM (rules → history → Jev → "to sort"), with the thresholds of section 2.
+  - Section 4: the cascade without LLM (rules → history → "to sort"), with four ways of using the rules: always, only when the history proposes the same folder, only into contact folders, never. Each has its settings chosen on validation.
   - Section 5: the cascade with the LLM, against the LLM alone.
   - Section 6 (`--curve`): the learning curve of the history.
   - Sections 7 and 8: the score per folder, and the folders that get confused.
@@ -208,6 +232,6 @@ of "correct among filed" is still acceptable to you, and if it leaves the "no fo
 
 - **Public or fictional datasets** (`datasets/`, `example/`) are sent as they are: sender, subject and the first 1,500 characters of each mail go to TypeSafe (Jev) and to the LLM / embeddings provider.
 - **Any other dataset is made of real mails: nothing is sent.** The API methods are skipped, unless you add `--anonymize`: sender names and addresses become stable pseudonyms (`Contact 12 <contact12@domaine3.example>`: the same sender keeps the same pseudonym, so rules and history still work), and addresses, links, phone numbers and long numbers are removed from the subjects and bodies, as well as every sender name of the dataset. Add your own name and others with `--extra-names "First,Last"`.
-- `--anonymize` is a best effort, not a guarantee: a person named only inside a body, who never wrote to the mailbox, is not known to the tool and stays in the text. Read a few pseudonymized mails before sending anything.
+- `--anonymize` is a best effort, not a guarantee: a person named only inside a body, who never wrote to the mailbox, is not known to the tool and stays in the text. Read a few pseudonymized mails before sending anything: `python3 -m app.main show --dataset private --anonymize --count 10` prints them exactly as an API would receive them, and sends nothing.
 - Everything derived from real mails (`mails.csv`, the cache, the report, the detail) is written under `private/` and ignored by git, wherever it is under `evals/`. Do not share these files, and delete them once the test is done.
 - Nothing in this repository documents how TypeSafe or Mistral store and use what they receive: read their terms before sending real mails, even pseudonymized.

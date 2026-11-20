@@ -1,0 +1,65 @@
+# Decisions
+
+Choices that shape the results, with the reason and the moment they were made. A decision taken
+before seeing a result is worth more than one taken after: the column "Decided" says which is which.
+Newest last.
+
+## 1. No figure without a committed report
+
+- **Decided**: 2026-11-20, before the first evaluation.
+- **Rule**: a number about sorting quality is only written (README, `spec.md`, comments, an interview
+  answer) if a report committed under `evals/datasets/` gives it, with its count and its confidence
+  interval. The report must be rebuilt from the repository alone:
+  `python3 -m app.main run --dataset datasets/<name> --chronological --curve --offline`.
+- **Why**: the first version of `spec.md` stated "95 to 98%" and "~97%" from trials whose mails and
+  reports were never kept. Nobody, the author included, could check them.
+- **Consequence**: the public dataset is versioned with every API answer (`api_cache.json.gz`). Figures
+  on private mails can be quoted only as "measured on my own mailbox, not reproducible by a third party".
+
+## 2. Confidence of the nearest-neighbor vote: a missing voter counts against
+
+- **Decided**: 2026-11-20, before any evaluation was run. It was found by reading the code, not by
+  looking at results.
+- **Before**: confidence = share of the winning folder among the neighbors that voted. With a single
+  neighbor, that share is 1.0: the least evidence gave the highest confidence.
+- **Now** (`evals/app/methods/history/method.py`, `vote`): confidence = weight of the winning folder
+  divided by (weights of the voters + 1 for each of the 5 seats left empty). An empty seat is a missing
+  neighbor, or a neighbor below the similarity floor. One neighbor gives at most 0.2; five close
+  neighbors in one folder give about 1.0.
+- **Why**: a confidence must go down when there is less evidence, or a threshold on it protects nothing
+  at the start of a mailbox, exactly when mistakes are most likely.
+- **Cost**: the old and new confidences are not comparable; a threshold tuned on the old one is void.
+- **Not verified**: the old definition was never evaluated on the versioned datasets, so there is no
+  measured "before / after". The change is justified by the argument above, not by a figure.
+
+## 3. Mails kept per folder: spread over time, not the most recent ones
+
+- **Decided**: 2026-11-20, after seeing the *composition* of the first dataset (mails per folder and
+  per split), before any method was run on it.
+- **Before**: a folder with more than N mails kept its N most recent ones.
+- **Now** (`evals/app/dataset/selection.py`, `spread`): it keeps N mails evenly spaced over its whole life.
+- **Why**: with a temporal split, "the most recent N" put a large folder entirely in the test period,
+  with no old mail: a 1,159-mail folder looked like a folder created the day before. The evaluation
+  would have measured an artifact of the sampling.
+- **Limit**: the IMAP builder still downloads only the most recent N mails of each folder, to keep the
+  export short. Raise `--max-per-folder` for a private dataset if large folders end up without history.
+
+## 4. Folder types on Enron: by name only
+
+- **Decided**: 2026-11-20, before the first run on `enron-kitchen-l`; after the results of
+  `enron-lokay-m` were known.
+- **Rule**: a folder is a `contact` folder when it is named after a person, a `topic` folder otherwise.
+  `enron-kitchen-l`: `_americas/julie` and `_americas/tammie`. `enron-lokay-m`: none.
+- **Why**: in the app the owner declares the type of each folder. Enron has no such declaration, so a
+  mechanical criterion was applied from the names alone, without looking at which rules succeed.
+- **Limit**: it is one person's reading of folder names. `folders_review.md` shows, for each folder, who
+  writes in it; the owner of the project reviews it. Changing a type changes the "contact folders only" row.
+
+## 5. The ways of using the rules were proposed after seeing a test result
+
+- **Decided**: 2026-11-20, after the test results of `enron-lokay-m`.
+- **Fact**: the idea of restricting the rules (only when the history agrees; only into contact folders)
+  came from reading the test split of `enron-lokay-m`, where the rules pulled the cascade under the target.
+- **Consequence**: for these variants, `enron-lokay-m` is no longer a clean test: it is the mailbox that
+  suggested them. `enron-kitchen-l` was run once, after the code was committed, and is the cleaner check.
+  Settings are still chosen on the validation split of each mailbox.

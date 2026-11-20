@@ -122,16 +122,32 @@ Mails grouped by the confidence the method stated. Well calibrated: the success 
 | 0.0 – 0.5 | 0.0% [0.0–79.3] (0/1) |
 | 0.9 – 1.0 | 36.8% [30.6–43.5] (78/212) |
 
-## 4. Cascade without LLM: rules → history → Jev → otherwise "to sort"
+## 4. Cascade without LLM: rules → history → otherwise "to sort", four ways of using the rules
 
-Each stage files with the threshold kept in section 2 (History: 0.85, Jev: none reaches the target); a rule files as soon as it applies. A stage without a threshold files nothing.
+A rule has no confidence: nothing holds it back when it is wrong. Each row is one way of using the rules. Its settings are those that file the most validation mails with at least 95.0% correct among filed (the strictest ones when several file as many); they are then applied once to the test split.
 
-| Split | Filed automatically | Correct among filed | of which rules | of which history | of which Jev | "(no folder)" mails filed anyway |
-|---|---|---|---|---|---|---|
-| validation | 48.6% [41.9–55.3] (103/212) | 87.4% [79.6–92.5] (90/103) | 26.4% | 22.2% | 0.0% | 23.3% [13.2–37.7] (10/43) |
-| **test** | 52.1% [45.4–58.7] (111/213) | 90.1% [83.1–94.4] (100/111) | 35.7% | 16.4% | 0.0% | 15.0% [7.1–29.1] (6/40) |
+Contact folders (column `type` of `folders.csv`, declared by hand): none. Every other folder is a topic folder.
 
-Rules alone on the test split: filed 35.7% [29.6–42.3] (76/213), correct among filed 89.5% [80.6–94.6] (68/76), "(no folder)" mails filed anyway 12.5% [5.5–26.1] (5/40).
+| Use of the rules | Settings | Validation: filed | Validation: correct among filed | **Test: filed** | **Test: correct among filed** | Test: filed by a rule, and correct | Test: "(no folder)" mails filed anyway |
+|---|---|---|---|---|---|---|---|
+| A rule files as soon as it applies ⚠ | history ≥ 0.85 | 48.6% [41.9–55.3] (103/212) | 87.4% [79.6–92.5] (90/103) | **52.1% [45.4–58.7] (111/213)** | **90.1% [83.1–94.4] (100/111)** | 89.5% [80.6–94.6] (68/76) | 15.0% [7.1–29.1] (6/40) |
+| A rule files only if the history proposes the same folder | history ≥ 0.98, agreement ≥ 0.55 | 42.5% [36.0–49.2] (90/212) | 95.6% [89.1–98.3] (86/90) | **47.4% [40.8–54.1] (101/213)** | **93.1% [86.4–96.6] (94/101)** | 93.9% [85.4–97.6] (62/66) | 10.0% [4.0–23.1] (4/40) |
+| A rule files only into a contact folder | history ≥ 0.98 | 35.8% [29.7–42.5] (76/212) | 97.4% [90.9–99.3] (74/76) | **38.0% [31.8–44.7] (81/213)** | **96.3% [89.7–98.7] (78/81)** | — | 2.5% [0.4–12.9] (1/40) |
+| No rule: the history alone | history ≥ 0.98 | 35.8% [29.7–42.5] (76/212) | 97.4% [90.9–99.3] (74/76) | **38.0% [31.8–44.7] (81/213)** | **96.3% [89.7–98.7] (78/81)** | — | 2.5% [0.4–12.9] (1/40) |
+
+- ⚠ A rule files as soon as it applies: no setting reaches 95.0% on the validation split. The row uses the history threshold of section 2, for information only.
+
+Where the rules go wrong on the test split: 8 errors out of 76 rules applied, of which 5 on a "(no folder)" mail (known sender, kind of mail never filed) and 3 between two known folders.
+
+| Folder chosen by the rule | Type | Rules applied | Correct |
+|---|---|---|---|
+| publications | topic | 34 | 100.0% [89.8–100.0] (34/34) |
+| tw_commercial_group | topic | 12 | 58.3% [32.0–80.7] (7/12) |
+| hea_nesa | topic | 9 | 100.0% [70.1–100.0] (9/9) |
+| corporate | topic | 7 | 85.7% [48.7–97.4] (6/7) |
+| enron_travel_club | topic | 5 | 100.0% [56.6–100.0] (5/5) |
+| systems | topic | 5 | 100.0% [56.6–100.0] (5/5) |
+| enron_t_s | topic | 4 | 50.0% [15.0–85.0] (2/4) |
 
 ## 5. Cascade with LLM: rules → Jev → the LLM answers whenever Jev hesitates (test split)
 

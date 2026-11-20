@@ -176,7 +176,8 @@ def cascade_without_llm(ctx: ReportContext) -> List[str]:
     L = ["## 4. Cascade without LLM: rules → history → otherwise \"to sort\", four ways of using the rules\n"]
     L.append("A rule has no confidence: nothing holds it back when it is wrong. Each row is one way of using the "
              f"rules. Its settings are those that file the most validation mails with at least {pct(target)} correct "
-             "among filed; they are then applied once to the test split.\n")
+             "among filed (the strictest ones when several file as many); they are then applied once to the "
+             "test split.\n")
     contacts = sorted(f for f, t in types.items() if t == "contact")
     L.append("Contact folders (column `type` of `folders.csv`, declared by hand): "
              + (", ".join(f"`{f}`" for f in contacts) if contacts else "none") + ". Every other folder is a topic folder.\n")

@@ -11,13 +11,22 @@ A **local** app, on its author's computer, that:
 
 Out of V0: writing to the mailboxes (moving, labelling), multiple users, server hosting, sending mails.
 
-## What the tests taught us (to be respected)
+## What the evals show (source: the committed reports)
 
-- The best sorting engine is **history**: the 5 closest past mails (embeddings) vote. Its confidence is reliable: at ≥ 0.9, it was right in 95 to 98% of cases on the tested mailboxes.
-- **Sender rules** (address, then domain) cover about half of the mails, with ~97% success.
-- **Jev** and the LLM turned out to be overconfident when they are wrong: not in the V0 engine.
-- It takes **10 to 20 validated mails per label** for history to become reliable: hence a suggestion mode at the start.
-- A **contact** folder is decided by *who* writes, a **topic** folder by *what* the mail is about. A mail can carry both.
+Every figure below comes from two reports versioned with their data, and can be rebuilt from the repository without a key (`evals/README.md`):
+
+- **L**: [`evals/datasets/enron-lokay-m/report.md`](evals/datasets/enron-lokay-m/report.md), 9 folders, 213 test mails;
+- **K**: [`evals/datasets/enron-kitchen-l/report.md`](evals/datasets/enron-kitchen-l/report.md), 35 folders, 564 test mails.
+
+Both are English mailboxes of the public Enron corpus, evaluated in chronological order, with a "no folder" class and thresholds chosen on a validation split. Rates are given with their 95% Wilson interval. **Nothing has been measured on French mails yet**: that is still the open question of V0.
+
+- **History is the best of the methods compared, on both mailboxes.** The 5 closest past mails (embeddings) vote. Correctly sorted when every answer is taken: 80.9% [74.4–86.1] against 57.8% for Jev and 45.1% for the LLM (L, section 1); 49.1% [44.9–53.4] against 30.2% and 18.7% (K, section 1).
+- **Filing on its own at 95% is not acquired.** On L, history files 38.0% of the mails with 96.3% [89.7–98.7] correct (78/81), at a threshold of 0.85 chosen on validation (L, section 2). On K, no threshold reaches 95% on validation: the best is 84.3% [74.0–91.0] (K, section 2), with nine folders that only appear in the test period. So a fixed threshold cannot be promised: the app must measure, label by label, before it files on its own.
+- **A high confidence of the history is not always reliable.** At a stated confidence of 0.9 or more it is right 96.3% of the time on L, and 75.4% [62.9–84.8] on K (section 3 of each report).
+- **Jev and the LLM are overconfident**: at a stated confidence of 0.9 or more, Jev is right 64.5% of the time on L and 41.3% on K, the LLM 36.8% and 17.7% (section 3). On neither mailbox does a threshold let them file at 95% (section 2). Not in the V0 engine. Caveat: they only had one-sentence descriptions written by an LLM, and nothing but the name for folders created after the history.
+- **Sender rules are not safe by themselves.** They cover 41.0% of the test mails that have a folder on L and 6.9% on K, and are right 95.8% [88.3–98.6] and 55.6% [39.6–70.5] of the time (section 1). On L they also file 5 of the 40 "no folder" mails, which pulls the rules → history cascade down to 90.1% [83.1–94.4] (L, section 4). Requiring the history to propose the same folder gives 93.1% [86.4–96.6] on L and files almost nothing on K. Restricting the rules to contact folders could not be tested properly: these two mailboxes have almost no contact folder (none on L, two small ones on K).
+- **About 10 filed mails per folder give most of what history can do**: with 10 mails kept per folder it sorts 79.2% of the mails correctly on L, against 80.9% with all of them, and 49.9% against 49.1% on K (section 6). Hence a suggestion mode at the start.
+- A **contact** folder is decided by *who* writes, a **topic** folder by *what* the mail is about. A mail can carry both. This is a design principle of the app, not a measured result.
 
 ## Architecture
 
@@ -95,10 +104,10 @@ Uniqueness: (account_id, provider_id) in `mails`. Duplicates across mailboxes (s
 ## Sorting engine (for each new mail, in order)
 
 1. **Thread**: if `in_reply_to` or `references` points to a mail that is already labelled and validated, copy its labels (confidence 1).
-2. **Contact**: sender address in `contact_rules`, otherwise its domain (except consumer webmails: gmail.com, orange.fr, free.fr, hotmail.*, outlook.*, yahoo.*, laposte.net, icloud.com…).
-3. **History**: embedding of the text `De : … / Objet : … / excerpt`, cosine similarity with the **older** mails that have a validated label of the same type. The 5 closest vote, weighted by similarity. Confidence = share of the winning vote. Do it separately for the topic label and, if no rule found a contact, for the contact label.
+2. **Contact**: only for contact labels (a sender rule never decides a topic label). Sender address in `contact_rules`, otherwise its domain (except consumer webmails: gmail.com, orange.fr, free.fr, hotmail.*, outlook.*, yahoo.*, laposte.net, icloud.com…).
+3. **History**: embedding of the text `De : … / Objet : … / excerpt` (`shared/mailtext`, `model_text`), cosine similarity with the **older** mails that have a validated label of the same type. The 5 closest vote, weighted by similarity. Confidence = weight of the winning label divided by the weights of the voters plus 1 for each of the 5 seats left empty: with a single neighbor it cannot exceed 0.2 (`DECISIONS.md`, decision 2). Do it separately for the topic label and, if no rule found a contact, for the contact label.
 4. **Decision** for each candidate label:
-   - label in `auto` mode and confidence ≥ 0.9 → status `validated`;
+   - label in `auto` mode and confidence ≥ the threshold → status `validated`. The threshold is a setting, not a constant: 0.9 was the first guess, the validation split of the first report gives 0.85, and the second report shows that no value is safe on every mailbox;
    - otherwise → status `proposed` (the mail shows up in "À trier" with the suggestion).
 5. No candidate → the mail goes to "À trier" without a suggestion.
 

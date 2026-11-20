@@ -6,8 +6,8 @@ Local mail sorting app: connects to mailboxes in read-only mode, shows every mai
 
 - **Done (milestone 1 of `spec.md`)**: IMAP mailboxes, initial and incremental sync, mails by date, search, settings screen.
 - **Not built yet**: Gmail and Outlook connectors, labels, the sorting engine (`backend/app/sorting/` does not exist), the "À trier" screen, manual corrections, the reliability page, embeddings in the app. The backend calls no model and no API besides the mail servers.
-- **`evals/`**: the offline comparison of the sorting methods (rules, Jev, LLM, history), on a public dataset (Enron) whose report is versioned. This is where every figure about sorting quality comes from.
-- **No figure without a source**: a number about sorting quality is only written (README, spec, comments) if a report committed under `evals/datasets/` gives it. The figures in "What the tests taught us" of `spec.md` predate this rule and are not reproducible: do not quote them.
+- **`evals/`**: the offline comparison of the sorting methods (rules, Jev, LLM, history), on two public mailboxes (Enron) whose reports are versioned. This is where every figure about sorting quality comes from.
+- **No figure without a source**: a number about sorting quality is only written (README, spec, comments) if a report committed under `evals/datasets/` gives it. `spec.md` ("What the evals show") quotes the two Enron reports; `DECISIONS.md` records the choices behind them and when they were made.
 
 ## Structure
 
