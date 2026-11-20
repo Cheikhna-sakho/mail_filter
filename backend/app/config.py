@@ -30,6 +30,15 @@ EXCLUDED_FOLDER_NAMES = {
     "outbox", "boîte d'envoi", "all mail", "tous les messages", "starred", "suivis", "important",
 }
 
+# --- Sorting engine
+# K_NEIGHBORS, TOP_N and the webmail list are set in shared/mailsort: same values in the evals.
+HISTORY_MIN_SIMILARITY = 0.0       # a neighbor below this similarity does not vote
+EMBED_BATCH_SIZE = 32              # texts sent to the embeddings model per request
+# Version of each step, stored with every decision: bump it when the step changes its answers.
+THREAD_VERSION = "thread-1"
+RULES_VERSION = "rules-1"
+HISTORY_VERSION = "history-1"
+
 # --- API
 PAGE_SIZE = 50
 # Origins allowed to call the API (the frontend). Comma-separated in MAILFILTER_CORS_ORIGINS.

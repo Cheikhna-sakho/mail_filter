@@ -63,3 +63,19 @@ Newest last.
 - **Consequence**: for these variants, `enron-lokay-m` is no longer a clean test: it is the mailbox that
   suggested them. `enron-kitchen-l` was run once, after the code was committed, and is the cleaner check.
   Settings are still chosen on the validation split of each mailbox.
+
+## 6. In the app, a label validated by the engine does not vote
+
+- **Decided**: 2026-11-20, before the sorting engine of the app was written; no result of the app
+  exists yet.
+- **Rule**: the history only learns from labels validated by the user, by a sender rule, by the thread,
+  or imported from an existing folder (`VOTING_VALIDATIONS` in `backend/app/labels/type.py`). A label
+  the engine validated on its own (`validated_by = auto`) is shown on the mail but is not an example:
+  it does not vote, and a reply in the same thread does not inherit it.
+- **Why**: otherwise one wrong automatic filing becomes a neighbor of the next similar mails and votes
+  for itself. The error would spread, with a confidence that grows each time, and nobody looking at it.
+- **Cost**: a label in automatic mode stops gaining examples from its own filings; it only learns again
+  when the user validates or corrects. Accepted: slower learning rather than self-confirmation.
+- **Checked by**: `backend/tests/test_sorting.py` (`test_automatic_validations_do_not_vote`,
+  `test_thread_ignores_proposed_rejected_and_automatic_labels`).
+- **Not measured**: the evals have no automatic mode over time, so no figure says how much this changes.

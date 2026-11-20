@@ -1,7 +1,7 @@
 [project]
 name = "mailtext"
 version = "0.1.0"
-description = "From a raw mail to the text the app stores and shows to the models. Shared by backend/ and evals/."
+description = "What backend/ and evals/ must have in common: mail text extraction (mailtext) and the neighbors vote (mailsort)."
 requires-python = ">=3.8"
 dependencies = []
 
@@ -10,4 +10,4 @@ requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 [tool.setuptools]
-packages = ["mailtext"]
+packages = ["mailtext", "mailsort"]

@@ -5,7 +5,8 @@ Local mail sorting app: connects to mailboxes in read-only mode, shows every mai
 ## Where the project stands
 
 - **Done (milestone 1 of `spec.md`)**: IMAP mailboxes, initial and incremental sync, mails by date, search, settings screen.
-- **Not built yet**: Gmail and Outlook connectors, labels, the sorting engine (`backend/app/sorting/` does not exist), the "À trier" screen, manual corrections, the reliability page, embeddings in the app. The backend calls no model and no API besides the mail servers.
+- **In progress (milestones 3 and 4)**: the tables (`labels`, `contact_rules`, `mail_labels`, `embeddings`, `decisions`) and the three steps of the sorting engine exist and are tested (`sorting/thread.py`, `rules.py`, `history.py`). **Nothing calls them yet**: no pipeline after a sync, no route, no screen, no embeddings provider.
+- **Not built yet**: Gmail and Outlook connectors, the pipeline and the automatic mode, the label routes, the "À trier" screen, manual corrections, the reliability page. The backend calls no model and no API besides the mail servers.
 - **`evals/`**: the offline comparison of the sorting methods (rules, Jev, LLM, history), on two public mailboxes (Enron) whose reports are versioned. This is where every figure about sorting quality comes from.
 - **No figure without a source**: a number about sorting quality is only written (README, spec, comments) if a report committed under `evals/datasets/` gives it. `spec.md` ("What the evals show") quotes the two Enron reports; `DECISIONS.md` records the choices behind them and when they were made.
 
@@ -13,7 +14,9 @@ Local mail sorting app: connects to mailboxes in read-only mode, shows every mai
 
 - `backend/`: Python 3.11+, FastAPI, SQLite (`data/app.db`), IMAP connector.
 - `frontend/`: Next.js (App Router, TypeScript). Only talks to the backend on `http://localhost:8000`.
-- `shared/mailtext/`: from a raw mail to the stored excerpt and to the text shown to a model. Standard library only, Python 3.8+. **The only implementation**: the backend and the evals both import it, so the evals measure the text the app produces. Never copy it into `backend/` or `evals/`.
+- `shared/`: what the app and the evals must have in common. Standard library only, Python 3.8+. **The only implementation**: the backend and the evals both import it, so the evals measure what the app does. Never copy it into `backend/` or `evals/`.
+  - `mailtext/`: from a raw mail to the stored excerpt and to the text shown to a model.
+  - `mailsort/`: the vote of the nearest neighbors (`vote_shares`, `ranked_vote`), `K_NEIGHBORS`, `TOP_N`, the webmail list.
 - `evals/`: standalone, standard library only, run with `python3 -m app.main <command>` from `evals/`. See `evals/README.md`.
 
 ### Backend: one folder per domain
@@ -28,6 +31,9 @@ backend/app/
 ├── mails/             router.py, model.py, type.py, extraction.py (re-exports shared/mailtext)
 ├── sync/              router.py, service.py
 ├── connectors/        base.py (interface), type.py, imap/client.py (read-only wrapper), imap/connector.py
+├── labels/            model.py (labels, contact_rules, mail_labels), type.py (vocabulary, which validations vote)
+├── embeddings/        base.py (provider interface, none configured), model.py, store.py (vectors in SQLite)
+├── sorting/           type.py (Suggestion), thread.py, rules.py, history.py, examples.py, model.py (decisions journal)
 └── keychain/          mailbox passwords (keyring)
 backend/tests/         pytest, no network
 ```
@@ -97,6 +103,8 @@ frontend/src/
 - **Interface in French**: everything shown to the user (UI text, and error messages returned by the API and displayed as is).
 - A threshold or a sorting parameter is set in a single configuration file, never hard-coded. A value shared by the app and the evals (excerpt length) is set in `shared/mailtext`.
 - **A threshold is chosen on the validation split and verified on the test split**, never read on the mails used to announce the result. Every rate comes with its count and its Wilson interval (`evaluation/metrics.py`).
-- When the sorting engine is built, it follows the order of `spec.md` (thread → rules → history → to sort): any suggestion source goes through one pipeline and records its `source` and `confidence`.
+- The sorting engine follows the order of `spec.md` (thread → rules → history → to sort). Every step returns a `Suggestion` (`sorting/type.py`) with its `source`, `confidence` and `method_version`; rules only exist for contact labels.
+- **Only examples vote**: labels validated by the user, a rule, the thread or an import. A label validated by the engine (`validated_by = auto`) never votes and is never copied along a thread (`sorting/examples.py`, `DECISIONS.md` 6).
+- Every user decision will be written to the `decisions` journal (append-only) with the prediction, the confidence and the method version at that time.
 - Work milestone by milestone: propose a short plan, implement it, make the tests pass, then summarise what works and what is left.
 - Ask before adding a dependency that is not listed in `spec.md`. The evals stay installable with nothing; a local model would be an optional, separate dependency.

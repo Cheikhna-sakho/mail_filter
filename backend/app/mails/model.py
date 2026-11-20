@@ -1,6 +1,6 @@
 """`mails` table: a mail imported from a mailbox.
 
-The label and embedding tables come with milestones 3 and 4.
+Labels live in `labels/`, vectors in `embeddings/`.
 """
 
 from datetime import datetime

@@ -17,6 +17,7 @@ Environment variables:
 import argparse
 import os
 
+import mailsort
 import mailtext
 
 # --- Dataset
@@ -29,20 +30,17 @@ PUBLIC_DIRS = ("datasets", "example")  # under evals/: public or fictional mails
 
 # --- Rules
 # Consumer webmails: the domain says nothing about the sender, so no domain rule.
-WEBMAILS = {"gmail.com", "googlemail.com", "yahoo.fr", "yahoo.com", "hotmail.fr", "hotmail.com",
-            "outlook.fr", "outlook.com", "live.fr", "live.com", "orange.fr", "wanadoo.fr", "free.fr",
-            "sfr.fr", "neuf.fr", "laposte.net", "icloud.com", "me.com", "gmx.fr", "gmx.com",
-            "protonmail.com", "proton.me", "aol.com", "bbox.fr", "numericable.fr"}
+WEBMAILS = mailsort.WEBMAILS   # set in shared/mailsort: the same list as in the app
 
 # --- History (nearest neighbors on embeddings)
-K_NEIGHBORS = 5
+K_NEIGHBORS = mailsort.K_NEIGHBORS   # set in shared/mailsort: the same value as in the app
 EMBED_BATCH_SIZE = 32
 CURVE_SIZES = (3, 5, 10, 20, 30)   # history sizes per folder tested by --curve
 # Similarity floors tried on the validation split: a neighbor below the floor does not vote.
 SIMILARITY_FLOORS = (0.0, 0.70, 0.75, 0.80, 0.85, 0.90)
 
 # --- Suggestions
-TOP_N = 3                     # folders proposed for a mail left "to sort"
+TOP_N = mailsort.TOP_N         # folders proposed for a mail left "to sort" (shared/mailsort)
 
 # --- Thresholds: chosen on the validation split, verified on the test split
 TARGET_PRECISION = 0.95       # share of correct mails wanted among the mails filed automatically

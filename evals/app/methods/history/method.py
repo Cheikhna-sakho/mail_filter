@@ -6,6 +6,8 @@ import operator
 from collections import defaultdict
 from typing import List
 
+import mailsort
+
 from app import config
 from app.methods.common import is_example, older
 from app.methods.type import Prediction
@@ -44,17 +46,13 @@ def vote(candidates, mails, k=config.K_NEIGHBORS, per_folder=None, min_similarit
 
 
 def ranked_vote(candidates, mails, k=config.K_NEIGHBORS, min_similarity=0.0):
-    """The vote itself. Returns (folders that received votes, heaviest first; confidence of
-    the first). With k neighbors there are at most k folders, often fewer than TOP_N."""
-    votes = defaultdict(float)
-    voters = [(sim, j) for sim, j in sorted(candidates, reverse=True)[:k] if sim > 0 and sim >= min_similarity]
-    for sim, j in voters:
-        votes[mails[j]["folder"]] += sim
-    if not votes:
-        return [], 0.0  # no neighbor (first mail of the file, or nothing close enough)
-    ranking = sorted(votes, key=lambda f: (-votes[f], f))  # by name on a tie: always the same order
-    total = sum(votes.values()) + (k - len(voters))
-    return ranking, votes[ranking[0]] / total
+    """The vote itself, done by the function the app runs (shared/mailsort). Returns (folders
+    that received votes, heaviest first; confidence of the first). With k neighbors there
+    are at most k folders, often fewer than TOP_N."""
+    # Two mails at the very same similarity (copies of one mail): the last of the file comes
+    # first, as it always did here. The shared vote keeps the order it is given on a tie.
+    ordered = sorted(candidates, key=lambda c: c[1], reverse=True)
+    return mailsort.ranked_vote(((sim, mails[j]["folder"]) for sim, j in ordered), k, min_similarity)
 
 
 def history_classify(embeddings, mails, to_test, sims, min_similarity=0.0) -> List[Prediction]:

@@ -9,7 +9,10 @@ from pathlib import Path
 from sqlmodel import Session, SQLModel, create_engine
 
 from app.accounts.model import Account  # noqa: F401
+from app.embeddings.model import Embedding  # noqa: F401
+from app.labels.model import ContactRule, Label, MailLabel  # noqa: F401
 from app.mails.model import Mail  # noqa: F401
+from app.sorting.model import Decision  # noqa: F401
 
 
 def create_db_engine(path: Path):

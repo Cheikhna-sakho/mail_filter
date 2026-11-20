@@ -13,6 +13,7 @@ dependencies = [
     "keyrings.alt",
     "python-dotenv",
     "mailtext",
+    "numpy>=2.4.6",
 ]
 
 [tool.uv.sources]
