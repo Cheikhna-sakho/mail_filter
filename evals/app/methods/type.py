@@ -1,4 +1,4 @@
-from typing import Optional, TypedDict
+from typing import List, Optional, TypedDict
 
 
 class RuleResult(TypedDict):
@@ -11,6 +11,7 @@ class Prediction(TypedDict):
     """Answer of a model-based method (Jev, LLM, history) for one mail."""
     pred: Optional[str]      # folder, or None if the method could not answer
     confidence: float        # between 0 and 1
+    top: List[str]           # up to config.TOP_N folders, most likely first (what the "to sort" screen would show)
     tokens_in: float
     tokens_out: float
     ms: int

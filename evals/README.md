@@ -102,21 +102,57 @@ The cascade rules → history, four ways of using the rules (section 4 of each r
 | Only into a contact folder | no contact folder: same as the history alone | 0 mail filed; target missed on validation |
 | No rule: the history alone | 38.0% filed, 96.3% [89.7–98.7] correct | 0 mail filed; target missed on validation |
 
-What holds on both mailboxes, and what does not:
+When a mail stays "to sort", is the right folder among the first 3 proposed? (section 1b; test mails that
+have a folder, a mail without any suggestion counted as a miss)
 
-- **Holds**: the order of the methods (history, then Jev, then the LLM), and the overconfidence of Jev and the
-  LLM. At a stated confidence of 0.9 or more, Jev is right 64.5% (L) and 41.3% (K) of the time, the LLM 36.8% and 17.7%.
-- **Does not hold**: filing alone at 95%. The history reaches it on L, on about four mails in ten, with an
-  interval going down to 89.7%. On K nothing reaches it; at a confidence of 0.9 or more the history is right
-  75.4% [62.9–84.8] of the time. K is harder: 35 folders, nine of which only appear in the test period.
-- **Rules**: they are the weak stage on both. Asking the history to agree helps on L without reaching the
-  target on the test split (93.1%), and files almost nothing on K. Restricting them to contact folders
-  could not be tested properly: these mailboxes have almost no contact folder (see `DECISIONS.md`, 4 and 5).
-- The comparison is not on equal terms: folders created after the history have no description, so Jev and
-  the LLM only get their name, and the descriptions were written by the LLM. They are waiting to be
-  proofread (`folders_review.md` in each dataset); changing them means running Jev and the LLM again.
-- **Two mailboxes, in English.** Nothing here says how the methods behave on French mails: that is what
-  the private dataset is for.
+| | L: first suggestion right | L: right among the first 3 | K: first suggestion right | K: right among the first 3 |
+|---|---|---|---|---|
+| History (nearest neighbors) | 80.9% [74.4–86.1] | **92.5% [87.6–95.6]** (160/173) | 49.1% [44.9–53.4] | **69.4% [65.3–73.2]** (363/523) |
+| Jev (criteria language kept on validation: English on L, French on K) | 57.8% [50.4–64.9] | 74.0% [67.0–80.0] | 29.8% [26.1–33.9] | 46.7% [42.4–50.9] |
+| LLM, asked for its 3 folders in a second question | 43.9% [36.7–51.4] | 77.5% [70.7–83.0] | 18.4% [15.3–21.9] | 25.0% [21.5–28.9] |
+| Sender rules (one folder at most) | 39.3% [32.3–46.7] | 39.3% [32.3–46.7] | 3.8% [2.5–5.8] | 3.8% [2.5–5.8] |
+
+History gets there while proposing fewer folders: 1.7 per mail on L and 2.5 on K, against 3 for Jev and the LLM.
+
+### Synthesis of the two mailboxes
+
+**What holds on both**
+
+- **The order of the methods**: history, then Jev, then the LLM, whether one looks at the first answer or at
+  the first 3. The intervals of history and Jev do not overlap on either mailbox.
+- **The overconfidence of Jev and the LLM.** At a stated confidence of 0.9 or more, Jev is right 64.5% (L) and
+  41.3% (K) of the time, the LLM 36.8% and 17.7% (section 3). On neither mailbox does a threshold let them
+  file at 95% (section 2).
+- **Sender rules are the weak stage**: right 95.8% [88.3–98.6] of the time on the mails they cover on L,
+  55.6% [39.6–70.5] on K, and nothing holds them back when they are wrong (section 4).
+
+**What does not hold**
+
+- **The share of mails filed automatically depends on the mailbox.** On L the history files 38.0% of the
+  mails on its own, 96.3% [89.7–98.7] correct. On K no threshold reaches 95% on validation and nothing is
+  filed; at a confidence of 0.9 or more the history is right 75.4% [62.9–84.8] of the time there. So no
+  threshold and no automation rate can be promised in advance for a new mailbox: it has to be measured on it.
+- **What the product can count on instead is the suggestion.** Even on K, where nothing can be automated,
+  the right folder is among the 3 proposed by the history for 69.4% of the mails, with 35 folders to choose from.
+
+**Limits**
+
+- **Two mailboxes, both in English, both from the same company.** Nothing here says how the methods
+  behave on French mails or on a personal mailbox: that is what the private dataset is for.
+- **Small numbers.** 213 and 564 test mails; the automatic filing on L rests on 81 filed mails, so "96.3%"
+  may be 89.7% in real life. Per-folder figures (section 7) only show large gaps.
+- **K is harder for a reason that is also a limit of the method**: 35 folders, nine of which only appear in
+  the test period. The history cannot propose a folder it has no example of; such mails count as misses.
+- **The comparison is not on equal terms.** Jev and the LLM only know a folder by a one-sentence description
+  written by an LLM and not proofread yet (`folders_review.md`), and by its name alone when the folder was
+  created after the history. Better descriptions could move their figures; they would have to be run again.
+- **The rule variants were proposed after reading the test result of L**, so L is not a clean test for them;
+  restricting the rules to contact folders could not be tested, these mailboxes having almost none
+  (`DECISIONS.md`, 4 and 5).
+- **The expected answer is the owner's own filing**, with its inconsistencies, and a mail filed in several
+  folders was discarded. The "no folder" class is simulated by hiding folders, not observed.
+- **One embeddings model** (`mistral-embed`), one k (5), one LLM (`mistral-small-latest`), one Jev version:
+  none of these was tuned, and the LLM top-3 comes from a second prompt, not from the one behind its other figures.
 
 ## 1. Build a dataset
 
@@ -208,6 +244,7 @@ Useful options:
 - `--target-precision 0.95`: the share of correct mails wanted among the mails filed automatically. Each threshold is chosen on the validation split to reach it;
 - `--curve`: how many filed mails per folder the history needs to become reliable;
 - `--no-llm`: do not call the LLM for classification;
+- `--history-only`: only the rules and the history. Neither Jev nor the LLM is called: the only thing sent is the text of the mails to the embeddings model, and `folders.csv` needs no description;
 - `--offline`: send nothing, only use the answers already in the cache (no key needed).
 
 Cost of a full test on a few hundred mails: a few cents in all. Responses are kept in the cache: re-running the evals costs nothing.
@@ -216,6 +253,7 @@ Cost of a full test on a few hundred mails: a few cents in all. Responses are ke
 
 - `report.md`: the summary.
   - Section 1: accuracy and cost of each method when every answer is taken, including the score **on the mails that no rule covers**. This says how good the suggestions are.
+  - Section 1b: is the right folder among the first 3 a method proposes? This is what the "to sort" screen relies on when little can be filed automatically.
   - Section 2: **the key table**. For each method, the threshold chosen on validation, then on the test split the share of mails it files on its own, how often it is right, and how many "no folder" mails it files anyway.
   - Section 3: calibration. When a method says 0.9, is it right 9 times out of 10?
   - Section 4: the cascade without LLM (rules → history → "to sort"), with four ways of using the rules: always, only when the history proposes the same folder, only into contact folders, never. Each has its settings chosen on validation.
@@ -232,6 +270,7 @@ of "correct among filed" is still acceptable to you, and if it leaves the "no fo
 
 - **Public or fictional datasets** (`datasets/`, `example/`) are sent as they are: sender, subject and the first 1,500 characters of each mail go to TypeSafe (Jev) and to the LLM / embeddings provider.
 - **Any other dataset is made of real mails: nothing is sent.** The API methods are skipped, unless you add `--anonymize`: sender names and addresses become stable pseudonyms (`Contact 12 <contact12@domaine3.example>`: the same sender keeps the same pseudonym, so rules and history still work), and addresses, links, phone numbers and long numbers are removed from the subjects and bodies, as well as every sender name of the dataset. Add your own name and others with `--extra-names "First,Last"`.
+- To send as little as possible, add `--history-only` to `run` and do not use `--generate-descriptions`: the pseudonymized mails then only go to the embeddings model (Mistral), nothing goes to TypeSafe or to the LLM.
 - `--anonymize` is a best effort, not a guarantee: a person named only inside a body, who never wrote to the mailbox, is not known to the tool and stays in the text. Read a few pseudonymized mails before sending anything: `python3 -m app.main show --dataset private --anonymize --count 10` prints them exactly as an API would receive them, and sends nothing.
 - Everything derived from real mails (`mails.csv`, the cache, the report, the detail) is written under `private/` and ignored by git, wherever it is under `evals/`. Do not share these files, and delete them once the test is done.
 - Nothing in this repository documents how TypeSafe or Mistral store and use what they receive: read their terms before sending real mails, even pseudonymized.

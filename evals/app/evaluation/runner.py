@@ -18,7 +18,7 @@ def run_parallel(fn, items, parallel, label):
                 results[i] = fut.result()
             except APIError as e:
                 errors.append(str(e))
-                results[i] = {"pred": None, "confidence": 0.0, "tokens_in": 0, "tokens_out": 0, "ms": 0, "error": True}
+                results[i] = {"pred": None, "confidence": 0.0, "top": [], "tokens_in": 0, "tokens_out": 0, "ms": 0, "error": True}
             if n % 20 == 0 or n == len(items):
                 print(f"\r  {label}: {n}/{len(items)}", end="", flush=True)
     print()

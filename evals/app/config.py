@@ -41,6 +41,9 @@ CURVE_SIZES = (3, 5, 10, 20, 30)   # history sizes per folder tested by --curve
 # Similarity floors tried on the validation split: a neighbor below the floor does not vote.
 SIMILARITY_FLOORS = (0.0, 0.70, 0.75, 0.80, 0.85, 0.90)
 
+# --- Suggestions
+TOP_N = 3                     # folders proposed for a mail left "to sort"
+
 # --- Thresholds: chosen on the validation split, verified on the test split
 TARGET_PRECISION = 0.95       # share of correct mails wanted among the mails filed automatically
 MIN_FILED = 20                # a threshold filing fewer validation mails than this proves nothing
@@ -145,6 +148,9 @@ def parse_args(argv=None) -> argparse.Namespace:
                          ("detail", "results_detail.csv", "mail-by-mail results")])
     p.add_argument("--limit", type=int, help="only test a sample of N mails per split")
     p.add_argument("--no-llm", action="store_true", help="do not call the LLM for classification")
+    p.add_argument("--history-only", action="store_true",
+                   help="only the rules and the history: neither Jev nor the LLM is called, so the only "
+                        "thing sent is the text of the mails to the embeddings model")
     p.add_argument("--chronological", action="store_true",
                    help="rules and history only see the mails older than the tested mail")
     p.add_argument("--curve", action="store_true",

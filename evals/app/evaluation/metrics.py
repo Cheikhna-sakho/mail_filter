@@ -53,6 +53,23 @@ def hits(res, mails, indices=None) -> Tuple[int, int]:
     return sum(1 for i in idx if is_correct(res[i], mails[i])), len(idx)
 
 
+def suggestions(prediction) -> list:
+    """The folders a method proposes for a mail, most likely first. A method with a single
+    answer (the rules) proposes that one folder, or nothing."""
+    top = prediction.get("top")
+    if top is None:
+        return [prediction["pred"]] if prediction.get("pred") else []
+    return top
+
+
+def top_hits(res, mails, n: int, indices=None) -> Tuple[int, int]:
+    """(mails whose expected folder is among the first n suggestions, total). A "no folder"
+    mail has no right suggestion: leave it out of `indices`."""
+    idx = list(range(len(mails)) if indices is None else indices)
+    return sum(1 for i in idx if mails[i]["folder"] != config.NO_FOLDER
+               and mails[i]["folder"] in suggestions(res[i])[:n]), len(idx)
+
+
 def accuracy(res, mails, indices=None) -> Optional[float]:
     k, n = hits(res, mails, indices)
     return k / n if n else None

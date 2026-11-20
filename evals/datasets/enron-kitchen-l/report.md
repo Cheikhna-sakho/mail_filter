@@ -29,6 +29,22 @@ On the 523 test mails that have a folder. The "(no folder)" mails come in sectio
 
 > LLM cost computed with a default price ($0.10 / $0.30 per million tokens): set `LLM_INPUT_PRICE` and `LLM_OUTPUT_PRICE` to the real price of your model.
 
+## 1b. Suggestions: is the right folder among the first 3 proposed? (test split)
+
+On the same 523 test mails that have a folder, **all of them in the denominator**: a mail for which a method proposes nothing counts as a miss. This is what the "to sort" screen needs: the user picks among the folders proposed instead of searching the whole list. A "(no folder)" mail has no right suggestion and is left out.
+
+| Method | First suggestion is right | Right folder among the first 3 | Folders proposed per mail (average) |
+|---|---|---|---|
+| Sender rules (no AI): one folder at most | 3.8% [2.5–5.8] (20/523) | **3.8% [2.5–5.8] (20/523)** | 0.1 |
+| Jev, French criteria | 29.8% [26.1–33.9] (156/523) | **46.7% [42.4–50.9] (244/523)** | 3.0 |
+| Jev, English criteria | 30.2% [26.4–34.3] (158/523) | **46.5% [42.2–50.7] (243/523)** | 3.0 |
+| LLM (mistral-small-latest) | 18.4% [15.3–21.9] (96/523) | **25.0% [21.5–28.9] (131/523)** | 2.9 |
+| History (nearest neighbors) | 49.1% [44.9–53.4] (257/523) | **69.4% [65.3–73.2] (363/523)** | 2.5 |
+
+- History proposes the folders of its 5 nearest neighbors, heaviest vote first: when they all sit in one folder, it proposes that one only.
+- Jev: its 3 most probable folders, its own choice first.
+- LLM: a second question asking for its 3 most likely folders in order. Its first suggestion can therefore differ from its single answer of the table above, and this second question is not in the cost column.
+
 ## 2. Filing automatically: threshold chosen on validation, verified on test
 
 A method **files** a mail when its confidence reaches the threshold; otherwise the mail stays "to sort". For each method, the threshold kept is the lowest one that gives at least **95.0% of correct mails among those filed** on the validation split (and files at least 20 of them). It is then applied, once, to the test split: that row is the result.
@@ -247,6 +263,7 @@ Share of the mails of each folder that are put back in it, with the 95% interval
 ## How to read these results
 
 - **What matters for the product** is the test row of section 2: the share of mails a method can file on its own, and how often it is right when it does. Section 1 has no threshold: it says how good the suggestions are, not what can be automated.
+- **When little can be filed automatically**, section 1b takes over: it says how often the user will find the right folder among the few proposed, which is what makes sorting by hand fast.
 - A threshold is only worth what the validation split was worth: if the test row falls clearly below the target, the method is not stable enough to file on its own.
 - The "(no folder)" mails come from folders the methods were never shown. A method that files them anyway is confidently wrong: this is the error a user forgives least.
 - The expected answers are **the owner's own filing**: if it was itself inconsistent (the same type of mail in two folders), no method can reach 100%.

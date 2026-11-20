@@ -8,6 +8,7 @@ from .type import ReportContext
 SECTIONS: Final[List[Callable[[ReportContext], List[str]]]] = [
     sections.header,
     sections.overview,
+    sections.suggestions_top_n,
     sections.thresholds,
     sections.calibration,
     sections.cascade_without_llm,

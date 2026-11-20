@@ -77,6 +77,25 @@ class EndToEndTest(unittest.TestCase):
         self.assertTrue(cells[7].startswith("0.0%"), cells)   # test: "no folder" mails filed anyway
         self.assertIn("similarity floor", row)
 
+    def test_suggestions_section(self):
+        report = self.run_evals()
+        self.assertIn("## 1b. Suggestions", report)
+        section = report.split("## 1b.")[1].split("## 2.")[0]
+        row = next(line for line in section.splitlines() if line.startswith("| History"))
+        self.assertIn("100.0%", row.split("|")[3])   # right folder among the first 3
+
+    def test_history_only_runs_neither_jev_nor_the_llm(self):
+        from unittest import mock
+        with mock.patch("app.evaluation.evaluate.jev_classify") as jev, \
+                mock.patch("app.evaluation.evaluate.llm_classify") as llm, \
+                mock.patch.dict(os.environ, {"TYPESAFE_API_KEY": "x", "LLM_API_KEY": "x"}), \
+                contextlib.redirect_stdout(io.StringIO()):
+            evaluate(parse_args(["run", "--dataset", self.dir, "--offline", "--chronological", "--history-only"]))
+        jev.assert_not_called()
+        llm.assert_not_called()
+        with open(os.path.join(self.dir, "report.md"), encoding="utf-8") as f:
+            self.assertIn("History (nearest neighbors)", f.read())
+
     def test_same_cache_same_report(self):
         self.assertEqual(self.run_evals(), self.run_evals())
 

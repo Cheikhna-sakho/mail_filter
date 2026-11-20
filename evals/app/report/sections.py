@@ -11,7 +11,7 @@ from typing import List
 
 from app import config
 from app.evaluation.metrics import (cost_per_1000, files, hits, is_correct, median_ms, pct, rate,
-                                    selective, with_folder)
+                                    selective, suggestions, top_hits, with_folder)
 
 from app.evaluation.cascade import VARIANTS, Settings, choose_cascade, run_cascade
 
@@ -32,8 +32,12 @@ def header(ctx: ReportContext) -> List[str]:
                          for s in ("history", "validation", "test")))
     L.append(f"- Tested here: {ctx.validation.n} validation mails (thresholds are chosen there) "
              f"and {ctx.test.n} test mails (they are verified there)")
-    L.append(f"- Jev: `{cfg.jev_model}` · LLM: `{cfg.llm_model}` ({cfg.llm_url})"
-             + (f" · History: `{cfg.embed_model}`, {config.K_NEIGHBORS} nearest neighbors" if "history" in res else ""))
+    models = ([f"Jev: `{cfg.jev_model}`"] if any(k.startswith("jev") for k in res) else []) \
+        + ([f"LLM: `{cfg.llm_model}` ({cfg.llm_url})"] if "llm" in res else []) \
+        + ([f"History: `{cfg.embed_model}`, {config.K_NEIGHBORS} nearest neighbors"] if "history" in res else [])
+    L.append("- " + " · ".join(models))
+    if ctx.args.history_only:
+        L.append("- **Rules and history only** (`--history-only`): neither Jev nor the LLM was called")
     if ctx.args.chronological:
         L.append("- **Chronological mode**: the rules and the history only see the mails received before the tested mail")
     else:
@@ -79,6 +83,44 @@ def overview(ctx: ReportContext) -> List[str]:
     if cfg.llm_price_default and "llm" in t.res:
         L.append("> LLM cost computed with a default price ($0.10 / $0.30 per million tokens): "
                  "set `LLM_INPUT_PRICE` and `LLM_OUTPUT_PRICE` to the real price of your model.\n")
+    return L
+
+
+def suggestions_top_n(ctx: ReportContext) -> List[str]:
+    """1b. When the mail stays "to sort", is the right folder among the few proposed?"""
+    t, names, n = ctx.test, ctx.names, config.TOP_N
+    if not t.res:
+        return []
+    filed = with_folder(t.mails)
+    L = [f"## 1b. Suggestions: is the right folder among the first {n} proposed? (test split)\n"]
+    L.append(f"On the same {len(filed)} test mails that have a folder, **all of them in the denominator**: a mail "
+             "for which a method proposes nothing counts as a miss. This is what the \"to sort\" screen needs: "
+             "the user picks among the folders proposed instead of searching the whole list. "
+             f"A \"{config.NO_FOLDER}\" mail has no right suggestion and is left out.\n")
+    L.append(f"| Method | First suggestion is right | Right folder among the first {n} | Folders proposed per mail (average) |")
+    L.append("|---|---|---|---|")
+    rows = [("Sender rules (no AI): one folder at most", t.rules)]
+    for k, r in t.res.items():
+        rows.append((names[k], r))
+        if k == "history" and ctx.history_no_floor:
+            rows.append(("History, every neighbor votes (no similarity floor)", ctx.history_no_floor))
+    for label, r in rows:
+        average = sum(len(suggestions(r[i])[:n]) for i in filed) / len(filed) if filed else 0.0
+        L.append(f"| {label} | {rate(*top_hits(r, t.mails, 1, filed))} | **{rate(*top_hits(r, t.mails, n, filed))}** "
+                 f"| {average:.1f} |")
+    L.append("")
+    L.append(f"- History proposes the folders of its {config.K_NEIGHBORS} nearest neighbors, heaviest vote first: "
+             "when they all sit in one folder, it proposes that one only.")
+    if "history" in t.res and ctx.choices["history"].min_similarity:
+        L.append(f"- The first History row keeps the similarity floor chosen for filing "
+                 f"({ctx.choices['history'].min_similarity:.2f}); the second lets every neighbor vote.")
+    if any(k.startswith("jev") for k in t.res):
+        L.append(f"- Jev: its {n} most probable folders, its own choice first.")
+    if "llm" in t.res:
+        L.append(f"- LLM: a second question asking for its {n} most likely folders in order. Its first suggestion "
+                 "can therefore differ from its single answer of the table above, and this second question is "
+                 "not in the cost column.")
+    L.append("")
     return L
 
 
@@ -330,6 +372,8 @@ def reading_guide(ctx: ReportContext) -> List[str]:
     L.append("- **What matters for the product** is the test row of section 2: the share of mails a method can "
              "file on its own, and how often it is right when it does. Section 1 has no threshold: it says how good "
              "the suggestions are, not what can be automated.")
+    L.append("- **When little can be filed automatically**, section 1b takes over: it says how often the user "
+             "will find the right folder among the few proposed, which is what makes sorting by hand fast.")
     L.append("- A threshold is only worth what the validation split was worth: if the test row falls clearly below "
              "the target, the method is not stable enough to file on its own.")
     L.append(f"- The \"{config.NO_FOLDER}\" mails come from folders the methods were never shown. A method that files "

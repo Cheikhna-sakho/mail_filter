@@ -66,7 +66,9 @@ def run_methods(args, cfg, cache, mails, to_test, folders, descriptions):
     for each similarity floor, similarities of the history)."""
     mails_t = [mails[i] for i in to_test]
     res, by_floor, sims = {}, {}, None
-    if cfg.available(cfg.jev_key):
+    if args.history_only:
+        print("  (Jev and LLM not run: --history-only)")
+    elif cfg.available(cfg.jev_key):
         for language in ("fr", "en"):
             if not any(v[language] for v in descriptions.values()):
                 print(f"  (Jev {language.upper()} criteria skipped: no description_{language} in folders.csv)")
@@ -78,7 +80,9 @@ def run_methods(args, cfg, cache, mails, to_test, folders, descriptions):
                 res[f"jev_{language}"] = r
     else:
         print("  (Jev skipped: TYPESAFE_API_KEY missing)")
-    if cfg.available(cfg.llm_key) and not args.no_llm:
+    if args.history_only:
+        pass
+    elif cfg.available(cfg.llm_key) and not args.no_llm:
         r = run_parallel(lambda m: llm_classify(cfg, cache, m, folders, descriptions),
                          mails_t, args.parallel, f"LLM ({cfg.llm_model})")
         if r:
@@ -149,6 +153,7 @@ def evaluate(args):
 
     ctx = ReportContext(args=args, cfg=cfg, folders=folders, counts=counts, validation=validation, test=test,
                         choices=choices, curve=curve, anonymized=args.anonymize,
+                        history_no_floor=[by_floor[0.0][p] for p in test_pos] if floor else None,
                         folder_types={f: descriptions.get(f, {}).get("type", "topic") for f in folders})
     with open(args.report, "w", encoding="utf-8") as f:
         f.write(build_report(ctx))

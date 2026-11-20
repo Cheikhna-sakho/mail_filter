@@ -3,7 +3,7 @@ Open it in a spreadsheet to look at the errors one by one."""
 
 import csv
 
-from app.evaluation.metrics import is_correct
+from app.evaluation.metrics import is_correct, suggestions
 
 
 def write_detail(path, splits) -> None:
@@ -12,7 +12,7 @@ def write_detail(path, splits) -> None:
     fields = ["split", "message_id", "date", "expected_folder", "original_folder", "sender_address", "subject",
               "rule", "rule_source"]
     for k in methods:
-        fields += [f"{k}_prediction", f"{k}_confidence", f"{k}_ok"]
+        fields += [f"{k}_prediction", f"{k}_confidence", f"{k}_ok", f"{k}_top"]
     with open(path, "w", newline="", encoding="utf-8-sig") as f:
         w = csv.DictWriter(f, fieldnames=fields)
         w.writeheader()
@@ -27,4 +27,5 @@ def write_detail(path, splits) -> None:
                     row[f"{k}_prediction"] = r["pred"] or ""
                     row[f"{k}_confidence"] = f"{r['confidence']:.3f}"
                     row[f"{k}_ok"] = "yes" if is_correct(r, m) else "no"
+                    row[f"{k}_top"] = " | ".join(suggestions(r))
                 w.writerow(row)

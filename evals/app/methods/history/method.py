@@ -39,22 +39,30 @@ def vote(candidates, mails, k=config.K_NEIGHBORS, per_folder=None, min_similarit
             groups[mails[j]["folder"]].append((sim, j))
         candidates = [c for g in groups.values()
                       for c in sorted(g, key=lambda c: mails[c[1]]["date"], reverse=True)[:per_folder]]
+    ranking, confidence = ranked_vote(candidates, mails, k, min_similarity)
+    return (ranking[0] if ranking else None), confidence
+
+
+def ranked_vote(candidates, mails, k=config.K_NEIGHBORS, min_similarity=0.0):
+    """The vote itself. Returns (folders that received votes, heaviest first; confidence of
+    the first). With k neighbors there are at most k folders, often fewer than TOP_N."""
     votes = defaultdict(float)
     voters = [(sim, j) for sim, j in sorted(candidates, reverse=True)[:k] if sim > 0 and sim >= min_similarity]
     for sim, j in voters:
         votes[mails[j]["folder"]] += sim
     if not votes:
-        return None, 0.0  # no neighbor (first mail of the file, or nothing close enough)
-    pred = max(sorted(votes), key=votes.get)  # sorted: a tie always gives the same folder
+        return [], 0.0  # no neighbor (first mail of the file, or nothing close enough)
+    ranking = sorted(votes, key=lambda f: (-votes[f], f))  # by name on a tie: always the same order
     total = sum(votes.values()) + (k - len(voters))
-    return pred, votes[pred] / total
+    return ranking, votes[ranking[0]] / total
 
 
 def history_classify(embeddings, mails, to_test, sims, min_similarity=0.0) -> List[Prediction]:
     results = []
     for i, candidates in zip(to_test, sims):
-        pred, confidence = vote(candidates, mails, min_similarity=min_similarity)
-        results.append({"pred": pred, "confidence": confidence,
+        ranking, confidence = ranked_vote(candidates, mails, min_similarity=min_similarity)
+        results.append({"pred": ranking[0] if ranking else None, "confidence": confidence,
+                        "top": ranking[:config.TOP_N],
                         "tokens_in": embeddings[i]["tokens"], "tokens_out": 0, "ms": embeddings[i]["ms"]})
     return results
 

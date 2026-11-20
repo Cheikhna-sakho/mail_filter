@@ -33,6 +33,9 @@ class ReportContext:
     test: Split                          # where they are verified
     choices: Dict[str, Choice] = field(default_factory=dict)   # method → threshold kept
     curve: Optional[list] = None         # learning curve of the history on the test split (--curve)
+    # History on the test split when every neighbor votes (no similarity floor): suggesting
+    # is not filing, so the floor chosen for filing is not needed there. None if it is the same.
+    history_no_floor: Optional[List[Prediction]] = None
     anonymized: bool = False
     folder_types: Dict[str, str] = field(default_factory=dict)   # folder → "contact" / "topic"
 

@@ -4,6 +4,7 @@ import re
 import time
 import unicodedata
 
+from app import config
 from app.api.cache import Cache
 from app.api.client import post_json
 from app.methods.common import state_text
@@ -33,6 +34,15 @@ def build_criteria(folders, descriptions, language):
     return keys, criteria
 
 
+def top_folders(choice, probas, keys, n=config.TOP_N):
+    """The n most probable folders according to Jev, its own choice first (the probabilities
+    are rounded, so the choice is not always the strict maximum)."""
+    order = sorted((k for k in probas if k in keys), key=lambda k: (k != choice, -probas[k], k))
+    if choice in keys and choice not in order:
+        order.insert(0, choice)
+    return [keys[k] for k in order[:n]]
+
+
 def jev_classify(cfg, cache, m, keys, criteria, language) -> Prediction:
     # Payload sent to Jev: the French instruction and the "dossier" question name
     # are part of the experiment, do not translate.
@@ -54,6 +64,6 @@ def jev_classify(cfg, cache, m, keys, criteria, language) -> Prediction:
     confidence = answer.get("confidence")
     if confidence is None:
         confidence = max(probas.values()) if probas else 0.0
-    return {"pred": keys.get(choice), "confidence": float(confidence),
+    return {"pred": keys.get(choice), "confidence": float(confidence), "top": top_folders(choice, probas, keys),
             "tokens_in": resp["raw"].get("usage", {}).get("input_tokens", 0),
             "tokens_out": 0, "ms": resp["ms"]}
