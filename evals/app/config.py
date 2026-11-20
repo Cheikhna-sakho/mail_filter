@@ -155,6 +155,13 @@ def parse_args(argv=None) -> argparse.Namespace:
     p.add_argument("--parallel", type=int, default=4, help="simultaneous requests (default 4)")
     _privacy_options(p)
 
+    p = commands.add_parser("show", help="prints a few mails exactly as an API would receive them",
+                            description="Prints a few mails exactly as an API would receive them (nothing is sent). "
+                                        "Use it to check --anonymize before sending anything.")
+    _dataset_options(p, [("mails", "mails.csv", "the dataset")])
+    p.add_argument("--count", type=int, default=5, help="number of mails, spread over the dataset (default 5)")
+    _privacy_options(p)
+
     args = parser.parse_args(argv)
     resolve_files(args)
     return args

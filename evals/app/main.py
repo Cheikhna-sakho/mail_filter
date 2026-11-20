@@ -5,6 +5,7 @@
   dataset-enron   build mails.csv from a mailbox of the Enron corpus
   prepare         list the folders of mails.csv and describe them (folders.csv)
   run             compare the sorting methods and write the report
+  show            print a few mails as an API would receive them (to check --anonymize)
 
 Run `python3 -m app.main <command> --help` for the options of a command.
 No dependency to install: only the Python 3.8+ standard library.
@@ -15,7 +16,7 @@ from typing import Callable, Dict, Final
 from app.config import parse_args
 from app.dataset.enron.builder import build_from_enron
 from app.dataset.imap.builder import build_from_imap
-from app.evaluation.evaluate import evaluate
+from app.evaluation.evaluate import evaluate, show
 from app.prepare.prepare import prepare
 
 COMMAND_HANDLERS: Final[Dict[str, Callable]] = {
@@ -23,6 +24,7 @@ COMMAND_HANDLERS: Final[Dict[str, Callable]] = {
     "dataset-enron": build_from_enron,
     "prepare": prepare,
     "run": evaluate,
+    "show": show,
 }
 
 

@@ -9,6 +9,7 @@ from app.api.cache import Cache
 from app.api.client import APIError, Gate
 from app.config import Config
 from app.dataset.csv_file import read_folders, read_mails
+from app.methods.common import state_text
 from app.methods.history.embeddings import compute_embeddings
 from app.methods.history.method import history_classify, history_curve, similarities
 from app.methods.jev.method import build_criteria, jev_classify
@@ -33,6 +34,19 @@ def load_dataset(args):
         Gate.open, Gate.reason = False, privacy.explain_refusal(args)
         print(f"  ! {Gate.reason}")
     return mails
+
+
+def show(args):
+    """Prints a few mails exactly as an API would receive them. Sends nothing."""
+    args.offline = True
+    mails = load_dataset(args)
+    step = max(1, len(mails) // max(1, args.count))
+    for m in mails[::step][:args.count]:
+        print("-" * 72)
+        print(state_text(m, "fr"))
+    print("-" * 72)
+    print(f"{min(args.count, len(mails))} mails out of {len(mails)}"
+          + ("" if args.anonymize else " — WITHOUT --anonymize: this is the real text"))
 
 
 def choose_mails_to_test(args, mails):
@@ -134,7 +148,8 @@ def evaluate(args):
         curve = history_curve(mails, [to_test[p] for p in test_pos], [sims[p] for p in test_pos], floor)
 
     ctx = ReportContext(args=args, cfg=cfg, folders=folders, counts=counts, validation=validation, test=test,
-                        choices=choices, curve=curve, anonymized=args.anonymize)
+                        choices=choices, curve=curve, anonymized=args.anonymize,
+                        folder_types={f: descriptions.get(f, {}).get("type", "topic") for f in folders})
     with open(args.report, "w", encoding="utf-8") as f:
         f.write(build_report(ctx))
     write_detail(args.detail, [("validation", validation), ("test", test)])

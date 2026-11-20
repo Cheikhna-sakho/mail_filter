@@ -19,6 +19,7 @@ evals/private/
 evals/maildir/
 evals/**/mails*.csv
 evals/**/folders*.csv
+evals/**/folders*.md
 evals/**/api_cache*
 evals/**/report*.md
 evals/**/results_detail*.csv

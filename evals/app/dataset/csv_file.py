@@ -10,7 +10,8 @@ from .type import FolderDescriptions, Mail
 
 MAIL_FIELDS = ["message_id", "folder", "original_folder", "split", "date",
                "sender_name", "sender_address", "subject", "excerpt"]
-FOLDER_FIELDS = ["folder", "mail_count", "description_fr", "description_en"]
+FOLDER_FIELDS = ["folder", "type", "mail_count", "description_fr", "description_en"]
+FOLDER_TYPES = ("contact", "topic")
 
 
 def read_mails(path) -> List[Mail]:
@@ -48,8 +49,16 @@ def read_folders(path) -> Optional[FolderDescriptions]:
         return None
     with open(path, encoding="utf-8-sig", newline="") as f:
         return {r["folder"].strip(): {"fr": (r.get("description_fr") or "").strip(),
-                                      "en": (r.get("description_en") or "").strip()}
+                                      "en": (r.get("description_en") or "").strip(),
+                                      "type": folder_type(r.get("type"))}
                 for r in csv.DictReader(f) if r.get("folder", "").strip()}
+
+
+def folder_type(value) -> str:
+    """"contact" (decided by who writes) or "topic" (decided by what the mail is about).
+    Anything else, or nothing, is a topic folder: the cautious choice, no sender rule files into it."""
+    value = (value or "").strip().lower()
+    return value if value in FOLDER_TYPES else "topic"
 
 
 def write_folders(path, rows) -> None:

@@ -6,14 +6,16 @@ Every rate is written "93.2% [89.1–95.9] (191/205)": the rate, its 95% confide
 otherwise, the figures are those of the test split.
 """
 
-from collections import Counter, defaultdict
+from collections import Counter, defaultdict  # noqa: F401
 from typing import List
 
 from app import config
 from app.evaluation.metrics import (cost_per_1000, files, hits, is_correct, median_ms, pct, rate,
                                     selective, with_folder)
 
-from .type import ReportContext, Split
+from app.evaluation.cascade import VARIANTS, Settings, choose_cascade, run_cascade
+
+from .type import ReportContext
 
 
 def fmt_threshold(t) -> str:
@@ -154,48 +156,72 @@ def calibration(ctx: ReportContext) -> List[str]:
     return L
 
 
-def cascade(split: Split, stages) -> dict:
-    """Runs a cascade on a split. `stages`: [(name, predictions, threshold)], cheapest first;
-    the first stage that files the mail wins."""
-    out = {"n": split.n, "filed": 0, "correct": 0, "none": 0, "none_filed": 0, "by_stage": Counter()}
-    for i, m in enumerate(split.mails):
-        no_folder = m["folder"] == config.NO_FOLDER
-        out["none"] += no_folder
-        for name, predictions, threshold in stages:
-            if threshold is not None and files(predictions[i], threshold):
-                out["filed"] += 1
-                out["by_stage"][name] += 1
-                out["correct"] += is_correct(predictions[i], m)
-                out["none_filed"] += no_folder
-                break
-    return out
+RULE_USES = {"always": "A rule files as soon as it applies",
+             "agree": "A rule files only if the history proposes the same folder",
+             "contact": "A rule files only into a contact folder",
+             "never": "No rule: the history alone"}
+
+
+def fmt_settings(variant: str, s) -> str:
+    history = "history never files" if s.history is None else f"history ≥ {s.history:.2f}"
+    return history + (f", agreement ≥ {s.agree:.2f}" if variant == "agree" else "")
 
 
 def cascade_without_llm(ctx: ReportContext) -> List[str]:
-    """4. The cascade of the app: rules, then history, then Jev, otherwise "to sort"."""
+    """4. The cascade of the app, and four ways of using the rules in it."""
     if "history" not in ctx.test.res:
         return []
-    best = ctx.best_jev
-    L = ["## 4. Cascade without LLM: rules → history" + (" → Jev" if best else "") + " → otherwise \"to sort\"\n"]
-    used = [("history", ctx.choices["history"])] + ([(best, ctx.choices[best])] if best else [])
-    L.append("Each stage files with the threshold kept in section 2 ("
-             + ", ".join(f"{ctx.names[k].split(',')[0].split(' (')[0]}: {fmt_threshold(c.threshold)}" for k, c in used)
-             + "); a rule files as soon as it applies. A stage without a threshold files nothing.\n")
-    L.append("| Split | Filed automatically | Correct among filed | of which rules | of which history"
-             + (" | of which Jev" if best else "") + f" | \"{config.NO_FOLDER}\" mails filed anyway |")
-    L.append("|---|---|---|---|---" + ("|---" if best else "") + "|---|")
-    for name, split in (("validation", ctx.validation), ("**test**", ctx.test)):
-        stages = [("rules", split.rules, 0.0), ("history", split.res["history"], ctx.choices["history"].threshold)]
-        if best:
-            stages.append(("jev", split.res[best], ctx.choices[best].threshold))
-        c = cascade(split, stages)
-        L.append(f"| {name} | {rate(c['filed'], c['n'])} | {rate(c['correct'], c['filed'])} | "
-                 f"{pct(c['by_stage']['rules'] / c['n'])} | {pct(c['by_stage']['history'] / c['n'])} | "
-                 + (f"{pct(c['by_stage']['jev'] / c['n'])} | " if best else "") + f"{rate(c['none_filed'], c['none'])} |")
+    best, target, types = ctx.best_jev, ctx.args.target_precision, ctx.folder_types
+    tail = [("jev", None, ctx.choices[best].threshold)] if best else []
+    L = ["## 4. Cascade without LLM: rules → history → otherwise \"to sort\", four ways of using the rules\n"]
+    L.append("A rule has no confidence: nothing holds it back when it is wrong. Each row is one way of using the "
+             f"rules. Its settings are those that file the most validation mails with at least {pct(target)} correct "
+             "among filed; they are then applied once to the test split.\n")
+    contacts = sorted(f for f, t in types.items() if t == "contact")
+    L.append("Contact folders (column `type` of `folders.csv`, declared by hand): "
+             + (", ".join(f"`{f}`" for f in contacts) if contacts else "none") + ". Every other folder is a topic folder.\n")
+    if best and ctx.choices[best].threshold is not None:
+        L.append(f"After the history, Jev files at its threshold of section 2 ({ctx.choices[best].threshold:.2f}).\n")
+    L.append("| Use of the rules | Settings | Validation: filed | Validation: correct among filed | **Test: filed** "
+             f"| **Test: correct among filed** | Test: filed by a rule, and correct | Test: \"{config.NO_FOLDER}\" mails filed anyway |")
+    L.append("|---|---|---|---|---|---|---|---|")
+    notes = []
+    for variant in VARIANTS:
+        def stages(split):
+            return [(name, split.res[best], threshold) for name, _, threshold in tail]
+        settings, v = choose_cascade(ctx.validation, variant, target, types, stages(ctx.validation))
+        label = RULE_USES[variant]
+        if settings is None:
+            # Nothing reaches the target: shown with the history threshold of section 2, for information
+            settings = Settings(ctx.choices["history"].threshold)
+            v = run_cascade(ctx.validation, variant, settings, types, stages(ctx.validation))
+            label += " ⚠"
+            notes.append(f"- ⚠ {RULE_USES[variant]}: no setting reaches {pct(target)} on the validation split. "
+                         "The row uses the history threshold of section 2, for information only.")
+        t = run_cascade(ctx.test, variant, settings, types, stages(ctx.test))
+        L.append(f"| {label} | {fmt_settings(variant, settings)} | {rate(v.filed, v.n)} | {rate(v.correct, v.filed)} | "
+                 f"**{rate(t.filed, t.n)}** | **{rate(t.correct, t.filed)}** | "
+                 f"{rate(t.correct_by_stage['rules'], t.by_stage['rules'])} | {rate(t.none_filed, t.none)} |")
     L.append("")
-    r = selective(ctx.test.rules, ctx.test.mails, 0.0)
-    L.append(f"Rules alone on the test split: filed {rate(r.filed, r.n)}, correct among filed {rate(r.correct, r.filed)}, "
-             f"\"{config.NO_FOLDER}\" mails filed anyway {rate(r.none_filed, r.none)}.\n")
+    L += notes + ([""] if notes else [])
+
+    # Where the rules go wrong when they always file
+    t = ctx.test
+    fired = [i for i in range(t.n) if t.rules[i]["pred"]]
+    wrong = [i for i in fired if not is_correct(t.rules[i], t.mails[i])]
+    if fired:
+        no_folder = sum(1 for i in wrong if t.mails[i]["folder"] == config.NO_FOLDER)
+        L.append(f"Where the rules go wrong on the test split: {len(wrong)} errors out of {len(fired)} rules applied, "
+                 f"of which {no_folder} on a \"{config.NO_FOLDER}\" mail (known sender, kind of mail never filed) "
+                 f"and {len(wrong) - no_folder} between two known folders.\n")
+        L.append("| Folder chosen by the rule | Type | Rules applied | Correct |")
+        L.append("|---|---|---|---|")
+        per = defaultdict(list)
+        for i in fired:
+            per[t.rules[i]["pred"]].append(i)
+        for f in sorted(per, key=lambda f: (-len(per[f]), f)):
+            L.append(f"| {f} | {types.get(f, 'topic')} | {len(per[f])} | {rate(*hits(t.rules, t.mails, per[f]))} |")
+        L.append("")
     return L
 
 

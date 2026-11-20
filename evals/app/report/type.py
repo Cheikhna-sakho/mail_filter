@@ -34,6 +34,7 @@ class ReportContext:
     choices: Dict[str, Choice] = field(default_factory=dict)   # method → threshold kept
     curve: Optional[list] = None         # learning curve of the history on the test split (--curve)
     anonymized: bool = False
+    folder_types: Dict[str, str] = field(default_factory=dict)   # folder → "contact" / "topic"
 
     @property
     def names(self) -> Dict[str, str]:

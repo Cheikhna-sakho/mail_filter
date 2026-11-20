@@ -18,6 +18,7 @@ class Mail(TypedDict):
 class FolderDescription(TypedDict):
     fr: str
     en: str
+    type: str               # "contact" or "topic", declared by the owner of the mailbox
 
 
 # A row of folders.csv per folder name.

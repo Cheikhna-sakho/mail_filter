@@ -1,10 +1,10 @@
-﻿folder,mail_count,description_fr,description_en
-articles,150,"Mails concernant des analyses, prévisions et annonces dans le secteur de l'énergie.","Emails about energy sector analyses, forecasts, and announcements."
-corporate,150,Communications internes officielles et annonces stratégiques destinées à l'ensemble des employés.,Official internal communications and strategic announcements intended for all employees.
-enron_t_s,150,"Courriers internes ou annonces officielles liées à l'organisation, la gestion ou les communications internes.","Internal memos or official announcements related to organization, management, or internal communications."
-enron_travel_club,21,,
-hea_nesa,91,"Courriers liés à des événements, formations, mises à jour internes ou fusions d'associations professionnelles.","Emails related to events, training, internal updates or professional association mergers."
-publications,51,,
-systems,126,Courriers internes ou annonces liées aux systèmes informatiques et outils de travail.,Internal emails or announcements related to IT systems and workplace tools.
-training,16,"Courriels liés à la formation, aux inscriptions, confirmations ou rappels de cours et événements professionnels.","Emails related to training, registrations, confirmations or reminders of courses and professional events."
-tw_commercial_group,150,"Courriers commerciaux liés aux activités logistiques, énergétiques et stratégiques du groupe.","Commercial emails related to logistics, energy, and strategic group activities."
+﻿folder,type,mail_count,description_fr,description_en
+articles,topic,150,"Mails concernant des analyses, prévisions et annonces dans le secteur de l'énergie.","Emails about energy sector analyses, forecasts, and announcements."
+corporate,topic,150,Communications internes officielles et annonces stratégiques destinées à l'ensemble des employés.,Official internal communications and strategic announcements intended for all employees.
+enron_t_s,topic,150,"Courriers internes ou annonces officielles liées à l'organisation, la gestion ou les communications internes.","Internal memos or official announcements related to organization, management, or internal communications."
+enron_travel_club,topic,21,,
+hea_nesa,topic,91,"Courriers liés à des événements, formations, mises à jour internes ou fusions d'associations professionnelles.","Emails related to events, training, internal updates or professional association mergers."
+publications,topic,51,,
+systems,topic,126,Courriers internes ou annonces liées aux systèmes informatiques et outils de travail.,Internal emails or announcements related to IT systems and workplace tools.
+training,topic,16,"Courriels liés à la formation, aux inscriptions, confirmations ou rappels de cours et événements professionnels.","Emails related to training, registrations, confirmations or reminders of courses and professional events."
+tw_commercial_group,topic,150,"Courriers commerciaux liés aux activités logistiques, énergétiques et stratégiques du groupe.","Commercial emails related to logistics, energy, and strategic group activities."
