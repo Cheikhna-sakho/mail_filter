@@ -154,6 +154,45 @@ History gets there while proposing fewer folders: 1.7 per mail on L and 2.5 on K
 - **One embeddings model** (`mistral-embed`), one k (5), one LLM (`mistral-small-latest`), one Jev version:
   none of these was tuned, and the LLM top-3 comes from a second prompt, not from the one behind its other figures.
 
+### History with a local embeddings model
+
+Same mails, same splits, same vote: only the vectors change, computed on the computer instead of by
+`mistral-embed` (`--history-only --embed-local MODEL`, three multilingual models chosen before any run:
+`DECISIONS.md`, 7). Each has its report next to the main one (`report_local_minilm.md`,
+`report_local_mpnet.md`, `report_local_potion.md`), rebuilt offline like the others, without the model:
+
+```bash
+python3 -m app.main run --dataset datasets/enron-lokay-m --chronological --curve --history-only --offline \
+  --embed-local sentence-transformers/paraphrase-multilingual-mpnet-base-v2 \
+  --report datasets/enron-lokay-m/report_local_mpnet.md --detail datasets/enron-lokay-m/results_detail_local_mpnet.csv
+```
+
+Test mails that have a folder, every neighbor voting (section 1b, row "no similarity floor" for the local
+models), then what the history files on its own at the settings chosen on validation (section 2):
+
+| Embeddings | L: first suggestion | L: among the first 3 | L: filed alone, correct among filed | K: first suggestion | K: among the first 3 |
+|---|---|---|---|---|---|
+| `mistral-embed` (API) | 80.9% [74.4–86.1] | 92.5% [87.6–95.6] | 38.0% filed, 96.3% [89.7–98.7] (78/81) | 49.1% [44.9–53.4] | 69.4% [65.3–73.2] |
+| MiniLM-L12 multilingual (0.22 GB) | 67.1% [59.7–73.6] | 86.1% [80.2–90.5] | 8.5% filed, 94.4% [74.2–99.0] (17/18) | 37.1% [33.1–41.3] | 55.8% [51.5–60.0] |
+| mpnet-base multilingual (1.0 GB) | 68.2% [60.9–74.7] | 89.0% [83.5–92.9] | 11.3% filed, 91.7% [74.2–97.7] (22/24) | 32.5% [28.6–36.6] | 53.5% [49.3–57.8] |
+| potion multilingual (0.5 GB, static) | 67.1% [59.7–73.6] | 88.4% [82.8–92.4] | 8.5% filed, 100.0% [82.4–100.0] (18/18) | 40.2% [36.0–44.4] | 58.7% [54.4–62.8] |
+
+- **No local model is close to `mistral-embed`** by the rule set in advance (both mailboxes, first suggestion
+  and first 3). The first suggestion is 13 to 14 points lower on L and 9 to 17 points lower on K, and on K
+  the intervals do not overlap for any of the three. Only the top 3 on L comes near (86% to 89% against 92.5%).
+- **Automatic filing shrinks most**: on L a local model files about one mail in ten on its own, against
+  almost four in ten, and on 18 to 24 filed mails the precision is not established. On K nothing is filed
+  with any of the four.
+- **The three local models cannot be ranked**: their intervals overlap everywhere, and the best one changes
+  with the mailbox. The static model (potion) does as well as the two transformers at about 1 ms per mail.
+- **What it means for the app**: a local model keeps the mails on the computer and still puts the right
+  folder in the first 3 for 86% to 89% of the mails on L and 54% to 59% on K. That is a privacy choice with
+  a measured cost, not an equivalent default.
+- In these reports the first History row of sections 1 and 1b uses the similarity floor chosen for filing
+  (0.70 or 0.90), which leaves most mails without an answer; the row without a floor is the one to compare.
+- Limits: English mailboxes only, so "multilingual" is not tested; MiniLM only reads the first 128 tokens
+  of a mail; nothing was tuned for the local models (same k, same grid).
+
 ## 1. Build a dataset
 
 ### From the Enron corpus (public)
@@ -245,6 +284,7 @@ Useful options:
 - `--curve`: how many filed mails per folder the history needs to become reliable;
 - `--no-llm`: do not call the LLM for classification;
 - `--history-only`: only the rules and the history. Neither Jev nor the LLM is called: the only thing sent is the text of the mails to the embeddings model, and `folders.csv` needs no description;
+- `--embed-local MODEL`: the history computes its embeddings on this computer with a `fastembed` model, so the text of the mails goes nowhere; with `--history-only`, the run sends nothing at all and needs neither a key nor `--anonymize`. Optional dependency, kept out of the evals: `python3 -m venv .venv-local && .venv-local/bin/pip install -r requirements-local.txt`, then run with `.venv-local/bin/python -m app.main …`. The model is downloaded once from Hugging Face;
 - `--offline`: send nothing, only use the answers already in the cache (no key needed).
 
 Cost of a full test on a few hundred mails: a few cents in all. Responses are kept in the cache: re-running the evals costs nothing.
