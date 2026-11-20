@@ -5,9 +5,11 @@ import os
 import sys
 from typing import List, Optional
 
+from .selection import SPLITS, assign_splits
 from .type import FolderDescriptions, Mail
 
-MAIL_FIELDS = ["message_id", "folder", "date", "sender_name", "sender_address", "subject", "excerpt"]
+MAIL_FIELDS = ["message_id", "folder", "original_folder", "split", "date",
+               "sender_name", "sender_address", "subject", "excerpt"]
 FOLDER_FIELDS = ["folder", "mail_count", "description_fr", "description_en"]
 
 
@@ -17,19 +19,24 @@ def read_mails(path) -> List[Mail]:
     required = {"folder", "subject"}
     if not mails or not required <= set(mails[0].keys()):
         sys.exit(f"{path} must contain at least the columns: folder, subject "
-                 "(and ideally sender_name, sender_address, excerpt).")
+                 "(and ideally date, sender_name, sender_address, excerpt).")
     for i, m in enumerate(mails):
         m.setdefault("message_id", "")
         if not m["message_id"]:
             m["message_id"] = f"row-{i + 2}"
-        for c in ("sender_name", "sender_address", "excerpt", "date"):
+        for c in ("sender_name", "sender_address", "excerpt", "date", "split", "original_folder"):
             m[c] = (m.get(c) or "").strip()
         m["sender_address"] = m["sender_address"].lower()
         m["folder"] = m["folder"].strip()
-    return [m for m in mails if m["folder"]]
+    mails = [m for m in mails if m["folder"]]
+    if any(m["split"] not in SPLITS for m in mails):
+        # Hand-written file without a split: the same temporal split as the builders
+        assign_splits(mails)
+    return mails
 
 
 def write_mails(path, mails) -> None:
+    os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
     with open(path, "w", newline="", encoding="utf-8-sig") as f:
         w = csv.DictWriter(f, fieldnames=MAIL_FIELDS, extrasaction="ignore")
         w.writeheader()

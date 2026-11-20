@@ -5,22 +5,28 @@
 # Local data (SQLite database, imported mails)
 data/
 backend/data/
+*.db
 
 # Python
 .venv/
 __pycache__/
+*.egg-info/
 *.pyc
 .pytest_cache/
 
-# Evals: generated files, which contain real mails
-evals/mails*.csv
-evals/api_cache.json
-evals/folders.csv
-evals/report*.md
-evals/results_detail*.csv
-evals/detail_*.csv
-evals/description_sample.txt
+# Evals: files that contain real mails, wherever they are written under evals/.
+evals/private/
 evals/maildir/
+evals/**/mails*.csv
+evals/**/folders*.csv
+evals/**/api_cache*
+evals/**/report*.md
+evals/**/results_detail*.csv
+evals/**/detail_*.csv
+# … except the public dataset (Enron) and the fictional examples, versioned on purpose
+# so that the published figures can be rebuilt from the repository.
+!evals/datasets/**
+!evals/example/**
 
 # Frontend
 frontend/node_modules/

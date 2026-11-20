@@ -1,7 +1,7 @@
 # History
 
 **The mails you already filed decide for the new one.** No folder description, no prompt: only examples.
-This is the method the app uses for its suggestions (`spec.md`, sorting engine, step 3).
+This is the method planned for the suggestions of the app (`spec.md`, sorting engine, step 3).
 
 ## How it decides
 
@@ -12,9 +12,14 @@ This is the method the app uses for its suggestions (`spec.md`, sorting engine, 
    The tested mail is never its own neighbor (leave-one-out); with `--chronological`, only older mails
    are candidates, as in real life.
 3. **Vote** (`vote`): the `K_NEIGHBORS` (5) closest mails vote for their own folder, each with a weight
-   equal to its similarity.
-4. **Confidence**: the winner's share of the vote. Five neighbors in the same folder → 1.0;
-   three against two → about 0.6.
+   equal to its similarity. A neighbor below the **similarity floor** does not vote: far mails that
+   happen to agree are not evidence.
+4. **Confidence**: the winner's share of 5 full votes. A missing voter (fewer than 5 neighbors, or
+   neighbors below the floor) counts as a full vote for nobody. Five close neighbors in one folder →
+   about 1.0; three against two → about 0.6; a single neighbor → at most 0.2. Little evidence can
+   never look like certainty.
+
+"No folder" mails are never neighbors: nobody filed them.
 
 This is k-nearest neighbors on embeddings. It is a brute-force search (every mail compared with every
 other): fine for a few thousand mails, no vector database needed.
@@ -27,8 +32,9 @@ other): fine for a few thousand mails, no vector database needed.
 
 - accuracy, and accuracy on the mails no rule covers;
 - **the cascade without LLM**: rules → history → Jev → otherwise the mail stays "to sort";
-- **calibration**: is a confidence of 0.9 right 9 times out of 10? This is what makes automatic
-  filing above a threshold safe;
+- **the threshold and the floor**: both are chosen on the validation split (the pair that files the
+  most mails while reaching the target precision), then verified once on the test split;
+- **calibration**: is a confidence of 0.9 right 9 times out of 10?
 - **the learning curve** (`--curve`): how many filed mails per folder are needed before the method
   becomes reliable (`history_curve`).
 

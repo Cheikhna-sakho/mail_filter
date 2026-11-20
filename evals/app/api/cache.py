@@ -1,5 +1,7 @@
-"""Every API answer is kept in a JSON file: re-running the evals costs nothing more."""
+"""Every API answer is kept in a JSON file: re-running the evals costs nothing more, and a
+versioned cache (.json.gz, public datasets only) lets anyone rebuild a report without a key."""
 
+import gzip
 import hashlib
 import json
 import os
@@ -13,7 +15,8 @@ class Cache:
         self.data = {}
         self.changes = 0
         if os.path.exists(path):
-            with open(path, encoding="utf-8") as f:
+            opener = gzip.open if path.endswith(".gz") else open
+            with opener(path, "rt", encoding="utf-8") as f:
                 self.data = json.load(f)
 
     @staticmethod
@@ -29,13 +32,21 @@ class Cache:
         with self.lock:
             self.data[k] = v
             self.changes += 1
-            if self.changes % 25 == 0:
+            if self.changes % 200 == 0:
                 self._write()
 
     def _write(self):
+        if not self.changes:
+            return
         tmp = self.path + ".tmp"
-        with open(tmp, "w", encoding="utf-8") as f:
-            json.dump(self.data, f, ensure_ascii=False)
+        content = json.dumps(self.data, ensure_ascii=False, sort_keys=True).encode("utf-8")
+        with open(tmp, "wb") as f:
+            if self.path.endswith(".gz"):
+                # No file name nor date in the gzip header: same content, same bytes
+                with gzip.GzipFile(filename="", fileobj=f, mode="wb", mtime=0) as gz:
+                    gz.write(content)
+            else:
+                f.write(content)
         os.replace(tmp, self.path)
 
     def save(self):

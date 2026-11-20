@@ -1,0 +1,102 @@
+# CLAUDE.md
+
+Local mail sorting app: connects to mailboxes in read-only mode, shows every mail in one view, and will put contact and topic labels on each mail, learned from the user's validations. The target is described in `spec.md`; **this file describes what exists today**. When the two disagree, the code and this file are right about the present, `spec.md` about the plan.
+
+## Where the project stands
+
+- **Done (milestone 1 of `spec.md`)**: IMAP mailboxes, initial and incremental sync, mails by date, search, settings screen.
+- **Not built yet**: Gmail and Outlook connectors, labels, the sorting engine (`backend/app/sorting/` does not exist), the "À trier" screen, manual corrections, the reliability page, embeddings in the app. The backend calls no model and no API besides the mail servers.
+- **`evals/`**: the offline comparison of the sorting methods (rules, Jev, LLM, history), on a public dataset (Enron) whose report is versioned. This is where every figure about sorting quality comes from.
+- **No figure without a source**: a number about sorting quality is only written (README, spec, comments) if a report committed under `evals/datasets/` gives it. The figures in "What the tests taught us" of `spec.md` predate this rule and are not reproducible: do not quote them.
+
+## Structure
+
+- `backend/`: Python 3.11+, FastAPI, SQLite (`data/app.db`), IMAP connector.
+- `frontend/`: Next.js (App Router, TypeScript). Only talks to the backend on `http://localhost:8000`.
+- `shared/mailtext/`: from a raw mail to the stored excerpt and to the text shown to a model. Standard library only, Python 3.8+. **The only implementation**: the backend and the evals both import it, so the evals measure the text the app produces. Never copy it into `backend/` or `evals/`.
+- `evals/`: standalone, standard library only, run with `python3 -m app.main <command>` from `evals/`. See `evals/README.md`.
+
+### Backend: one folder per domain
+
+```
+backend/app/
+├── main.py            uvicorn entry point
+├── application.py     builds the FastAPI app (routers, background sync task)
+├── config.py          every tunable setting
+├── database/          SQLite engine and sessions
+├── accounts/          router.py (routes), model.py (table), type.py (inputs / outputs)
+├── mails/             router.py, model.py, type.py, extraction.py (re-exports shared/mailtext)
+├── sync/              router.py, service.py
+├── connectors/        base.py (interface), type.py, imap/client.py (read-only wrapper), imap/connector.py
+└── keychain/          mailbox passwords (keyring)
+backend/tests/         pytest, no network
+```
+
+- A domain organises its files by role: `router.py` (routes), `service.py` (logic), `model.py` (SQLModel table), `type.py` (schemas, dataclasses, types).
+- Absolute imports between domains (`from app.mails.model import Mail`), relative imports inside a domain (`from .type import …`).
+- A new table is declared in `<domain>/model.py` and imported in `database/database.py`.
+
+### Evals
+
+```
+evals/
+├── app/
+│   ├── main.py, config.py     commands and every setting (split shares, thresholds grid, target…)
+│   ├── privacy.py             what may be sent to an API; pseudonyms (--anonymize)
+│   ├── dataset/               builders (imap/, enron/), selection.py (temporal split, "no folder" class)
+│   ├── prepare/               folders.csv: the folders and their descriptions
+│   ├── methods/<method>/      rules, jev, llm, history: code + a short doc each
+│   ├── evaluation/            evaluate.py (orchestration), metrics.py (rates, Wilson), thresholds.py
+│   ├── report/                report.md (one function per section), results_detail.csv
+│   └── api/                   HTTP client with retries, cache of the answers
+├── tests/                     unittest, no network: `python3 -m unittest discover -s tests -t .`
+├── datasets/                  PUBLIC datasets, versioned with their cache and report (Enron)
+├── example/                   60 fictional mails
+└── private/                   real mails: ignored by git, never committed
+```
+
+### Frontend: thin pages, screens in `templates/`
+
+```
+frontend/src/
+├── app/           pages (App Router): they only render a template
+├── templates/     screens by domain: <Screen>.tsx, its hook, content.ts, components/<kebab-name>/<Component>.tsx
+├── layouts/       shared page layout (main-layout)
+├── api/           one <domain>.api.ts file per backend domain; zod schemas and their types in api/types/
+├── config/        axiosConfig.ts: the axios instance and its response interceptor (errors → French message)
+├── constants/     global constants (API URL)
+└── utils/         pure functions (dates)
+```
+
+- No plain text in the JSX: the texts of a screen live in the `content.ts` of its template (`MAILS_CONTENT`, `SETTINGS_CONTENT`: pure `as const` data, `{x}` placeholders filled with `interpolate` from `utils/content.ts`); texts reused everywhere live in `constants/content.ts` (`SHARED_CONTENT`).
+- No Tailwind classes in the JSX: they go in a `styles` object used as `className={styles.header}`. Three entries or fewer: a `const styles = {…}` at the top of the component file. More: a `<kebab-name>.styles.ts` file next to the component, with `styles` as default export.
+- A single-use hook or component lives next to its consumer; it only moves up to `src/hooks/` or `src/components/` once a second screen uses it.
+
+## Commands
+
+- Backend: `cd backend && uv run uvicorn app.main:app --reload --port 8000` (Python 3.11 and dependencies managed by uv: `uv sync`, which also installs `shared/mailtext` in editable mode)
+- Backend tests: `cd backend && uv run pytest`
+- Evals tests: `cd evals && python3 -m unittest discover -s tests -t .`
+- Rebuild the published report without any key: `cd evals && python3 -m app.main run --dataset datasets/<name> --chronological --curve --offline`
+- Frontend: `cd frontend && npm run dev`
+- Frontend checks: `cd frontend && npm run lint && npx tsc --noEmit`
+- Docker (both services): `docker compose up --build` → frontend on `http://localhost:3000`, API on `http://localhost:8000`. Change ports with `FRONTEND_PORT` / `BACKEND_PORT` (e.g. `FRONTEND_PORT=3100 docker compose up --build`). The backend image is built from the repository root (it needs `shared/`). The database and the mailbox passwords live in the `data` and `keychain` volumes.
+
+## Absolute rules
+
+1. **Read-only on the mailboxes.** IMAP: every command goes through `ReadOnlyClient` (`readonly=True`, `BODY.PEEK` only). Never add a call that moves, deletes, marks as read or labels a mail on the server. "Moving" a mail in the app means a local label, nothing else. This is a guarantee of the code, not of the credential: an IMAP password gives full rights.
+2. **Secrets out of SQLite, the logs and the repository.** Mailbox passwords go through `keyring`. Without a system keychain (Docker, WSL) the fallback is a plaintext file readable by its owner only: say so when it matters. `.env` is in `.gitignore`.
+3. **No mail content in the logs**: identifiers and counters only.
+4. **No network call in the tests.** Never run a real sync or a paid call unless I ask.
+5. **Real mails never leave the computer as they are.** The evals only send a dataset to an API when it is public (`evals/datasets/`, `evals/example/`) or pseudonymized (`--anonymize`); `evals/app/privacy.py` enforces it. Real mails and anything derived from them (CSV, cache, report) stay under `evals/private/`, ignored by git: check with `git check-ignore` before creating such a file elsewhere.
+6. Networks used today: the mail servers (app); TypeSafe (Jev) and Mistral (LLM, embeddings) in the evals only.
+
+## Conventions
+
+- **Code in English**: identifiers, comments, file and folder names, API routes, tables and columns, log messages.
+- **Interface in French**: everything shown to the user (UI text, and error messages returned by the API and displayed as is).
+- A threshold or a sorting parameter is set in a single configuration file, never hard-coded. A value shared by the app and the evals (excerpt length) is set in `shared/mailtext`.
+- **A threshold is chosen on the validation split and verified on the test split**, never read on the mails used to announce the result. Every rate comes with its count and its Wilson interval (`evaluation/metrics.py`).
+- When the sorting engine is built, it follows the order of `spec.md` (thread → rules → history → to sort): any suggestion source goes through one pipeline and records its `source` and `confidence`.
+- Work milestone by milestone: propose a short plan, implement it, make the tests pass, then summarise what works and what is left.
+- Ask before adding a dependency that is not listed in `spec.md`. The evals stay installable with nothing; a local model would be an optional, separate dependency.

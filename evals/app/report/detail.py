@@ -3,20 +3,28 @@ Open it in a spreadsheet to look at the errors one by one."""
 
 import csv
 
+from app.evaluation.metrics import is_correct
 
-def write_detail(path, mails, rules, res) -> None:
-    fields = ["message_id", "expected_folder", "sender_address", "subject", "rule", "rule_source"]
-    for k in res:
+
+def write_detail(path, splits) -> None:
+    """`splits`: [(name, Split)], validation then test."""
+    methods = list(splits[0][1].res)
+    fields = ["split", "message_id", "date", "expected_folder", "original_folder", "sender_address", "subject",
+              "rule", "rule_source"]
+    for k in methods:
         fields += [f"{k}_prediction", f"{k}_confidence", f"{k}_ok"]
     with open(path, "w", newline="", encoding="utf-8-sig") as f:
         w = csv.DictWriter(f, fieldnames=fields)
         w.writeheader()
-        for i, m in enumerate(mails):
-            row = {"message_id": m["message_id"], "expected_folder": m["folder"],
-                   "sender_address": m["sender_address"], "subject": m["subject"],
-                   "rule": rules[i]["pred"] or "", "rule_source": rules[i]["source"] or ""}
-            for k, r in res.items():
-                row[f"{k}_prediction"] = r[i]["pred"] or ""
-                row[f"{k}_confidence"] = f"{r[i]['confidence']:.3f}"
-                row[f"{k}_ok"] = "yes" if r[i]["pred"] == m["folder"] else "no"
-            w.writerow(row)
+        for name, split in splits:
+            for i, m in enumerate(split.mails):
+                row = {"split": name, "message_id": m["message_id"], "date": m["date"],
+                       "expected_folder": m["folder"], "original_folder": m.get("original_folder", ""),
+                       "sender_address": m["sender_address"], "subject": m["subject"],
+                       "rule": split.rules[i]["pred"] or "", "rule_source": split.rules[i]["source"] or ""}
+                for k in methods:
+                    r = split.res[k][i]
+                    row[f"{k}_prediction"] = r["pred"] or ""
+                    row[f"{k}_confidence"] = f"{r['confidence']:.3f}"
+                    row[f"{k}_ok"] = "yes" if is_correct(r, m) else "no"
+                w.writerow(row)

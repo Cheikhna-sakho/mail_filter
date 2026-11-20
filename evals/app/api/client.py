@@ -10,9 +10,18 @@ class APIError(Exception):
     pass
 
 
+class Gate:
+    """Decides whether a request may be sent at all (see app/privacy.py). Closed: every
+    method can still read the cache, and a missing answer is an APIError."""
+    open = True
+    reason = ""
+
+
 def post_json(url, key, body, attempts=5):
     """POSTs a JSON body and returns the JSON answer. Retries with a doubling wait
     on rate limits, server errors and network failures."""
+    if not Gate.open:
+        raise APIError(f"Not sent ({Gate.reason})")
     data = json.dumps(body).encode("utf-8")
     wait = 2.0
     for attempt in range(attempts):

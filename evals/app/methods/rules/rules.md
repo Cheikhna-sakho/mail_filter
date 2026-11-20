@@ -12,7 +12,8 @@ For a mail, look at the other mails of the dataset from the same sender:
 3. otherwise no answer.
 
 The tested mail never counts as its own example (leave-one-out). With `--chronological`, only
-older mails count, as in real life.
+older mails count, as in real life. A "no folder" mail is never an example; but a rule can fire on
+one (known sender, new kind of mail), and the report counts that as an error.
 
 ## Output
 

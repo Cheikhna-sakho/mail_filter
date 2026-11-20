@@ -1,28 +1,39 @@
 import argparse
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Dict, List, Optional
 
 from app.config import Config
 from app.dataset.type import Mail
-from app.evaluation.metrics import accuracy
+from app.evaluation.metrics import accuracy, with_folder
+from app.evaluation.thresholds import Choice
 from app.methods.type import Prediction, RuleResult
 
 
 @dataclass
-class ReportContext:
-    """Everything a section of the report can read. Lists are aligned on the tested mails:
-    rules[i] and res[method][i] are the answers for mails[i]."""
-    args: argparse.Namespace
-    cfg: Config
-    mails: List[Mail]                    # the tested mails only
-    folders: List[str]
+class Split:
+    """One split of the dataset. Lists are aligned: rules[i] and res[method][i] are the
+    answers for mails[i]."""
+    mails: List[Mail]
     rules: List[RuleResult]
     res: Dict[str, List[Prediction]]     # "jev_fr" / "jev_en" / "llm" / "history" → predictions
-    curve: Optional[list] = None         # learning curve of the history (--curve)
 
     @property
     def n(self) -> int:
         return len(self.mails)
+
+
+@dataclass
+class ReportContext:
+    """Everything a section of the report can read."""
+    args: argparse.Namespace
+    cfg: Config
+    folders: List[str]
+    counts: Dict[str, Dict[str, int]]    # split → {"filed": n, "none": n} for the whole dataset
+    validation: Split                    # where the thresholds are chosen
+    test: Split                          # where they are verified
+    choices: Dict[str, Choice] = field(default_factory=dict)   # method → threshold kept
+    curve: Optional[list] = None         # learning curve of the history on the test split (--curve)
+    anonymized: bool = False
 
     @property
     def names(self) -> Dict[str, str]:
@@ -32,6 +43,13 @@ class ReportContext:
 
     @property
     def best_jev(self) -> Optional[str]:
-        """The Jev variant (French or English criteria) with the best accuracy, if Jev was run."""
-        jevs = [k for k in ("jev_fr", "jev_en") if k in self.res]
-        return max(jevs, key=lambda k: accuracy(self.res[k], self.mails)) if jevs else None
+        """The Jev variant (French or English criteria) with the best accuracy on the
+        VALIDATION split, if Jev was run: this too is a choice, so not made on the test split."""
+        v = self.validation
+        jevs = [k for k in ("jev_fr", "jev_en") if k in v.res]
+        return max(jevs, key=lambda k: accuracy(v.res[k], v.mails, with_folder(v.mails)) or 0) if jevs else None
+
+    @property
+    def main_methods(self) -> List[str]:
+        """The methods shown in the threshold and calibration sections."""
+        return [k for k in ("history", self.best_jev, "llm") if k and k in self.test.res]

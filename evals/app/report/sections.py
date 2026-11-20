@@ -1,222 +1,314 @@
 """The sections of report.md. Each one takes the context and returns its Markdown lines,
-or nothing when it does not apply (method not run, option not requested)."""
+or nothing when it does not apply (method not run, option not requested).
 
-import statistics
+Every rate is written "93.2% [89.1–95.9] (191/205)": the rate, its 95% confidence interval
+(Wilson), the counts. Thresholds are chosen on the validation split; unless a table says
+otherwise, the figures are those of the test split.
+"""
+
 from collections import Counter, defaultdict
 from typing import List
 
 from app import config
-from app.evaluation.metrics import accuracy, cost_per_1000, pct
+from app.evaluation.metrics import (cost_per_1000, files, hits, is_correct, median_ms, pct, rate,
+                                    selective, with_folder)
 
-from .type import ReportContext
+from .type import ReportContext, Split
 
 
-def calibration_rows(r, mails) -> List[str]:
-    """Is the method right as often as it claims? Mails grouped by stated confidence."""
-    L = ["| Stated confidence | Mail count | Actual success rate |", "|---|---|---|"]
-    for lo, hi in [(0, .5), (.5, .7), (.7, .9), (.9, 1.01)]:
-        idx = [i for i in range(len(mails)) if lo <= r[i]["confidence"] < hi]
-        if idx:
-            L.append(f"| {lo:.1f} – {min(hi, 1):.1f} | {len(idx)} | {pct(accuracy(r, mails, idx))} |")
-    return L + [""]
+def fmt_threshold(t) -> str:
+    return "none reaches the target" if t is None else f"{t:.2f}"
 
 
 def header(ctx: ReportContext) -> List[str]:
-    cfg, res = ctx.cfg, ctx.res
+    cfg, res, c = ctx.cfg, ctx.test.res, ctx.counts
     L = ["# Automatic mail sorting test\n"]
-    L.append(f"- **{ctx.n} mails tested**, spread over **{len(ctx.folders)} folders**")
+    L.append(f"- Dataset: `{ctx.args.mails}`, **{len(ctx.folders)} folders** + the \"{config.NO_FOLDER}\" class "
+             "(mails that must stay \"to sort\")")
+    L.append("- Temporal split, oldest mails first: "
+             + ", ".join(f"**{s}** {c[s]['filed']} filed + {c[s]['none']} \"{config.NO_FOLDER}\""
+                         for s in ("history", "validation", "test")))
+    L.append(f"- Tested here: {ctx.validation.n} validation mails (thresholds are chosen there) "
+             f"and {ctx.test.n} test mails (they are verified there)")
     L.append(f"- Jev: `{cfg.jev_model}` · LLM: `{cfg.llm_model}` ({cfg.llm_url})"
              + (f" · History: `{cfg.embed_model}`, {config.K_NEIGHBORS} nearest neighbors" if "history" in res else ""))
     if ctx.args.chronological:
         L.append("- **Chronological mode**: the rules and the history only see the mails received before the tested mail")
-    chance = 1 / len(ctx.folders)
-    L.append(f"- At random, {pct(chance)} of the mails would be correctly sorted.\n")
+    else:
+        L.append("- **Leave-one-out mode**: the rules and the history also see mails received AFTER the tested "
+                 "mail. Optimistic; use `--chronological` for a result that holds in real life")
+    if ctx.anonymized:
+        L.append("- Names and addresses were replaced by pseudonyms before any request (`--anonymize`)")
+    L.append(f"- At random, {pct(1 / len(ctx.folders))} of the filed mails would be correctly sorted.")
+    L.append("- Every rate reads `rate [95% confidence interval] (count/total)`. The interval (Wilson) says how far "
+             "the true rate may be from the one measured on so few mails.\n")
     return L
 
 
 def overview(ctx: ReportContext) -> List[str]:
-    """1. One row per method: coverage, accuracy, cost, time."""
-    cfg, mails, rules, res, names, n = ctx.cfg, ctx.mails, ctx.rules, ctx.res, ctx.names, ctx.n
-    L = ["## 1. Overview\n"]
-    L.append("| Method | Mails handled | Correctly sorted (among those handled) | Cost per 1,000 mails | Median time / mail |")
+    """1. One row per method, every answer taken (no threshold), on the test mails that have a folder."""
+    cfg, t, names = ctx.cfg, ctx.test, ctx.names
+    filed = with_folder(t.mails)
+    L = ["## 1. Overview: every answer taken, no threshold (test split)\n"]
+    L.append(f"On the {len(filed)} test mails that have a folder. The \"{config.NO_FOLDER}\" mails come in section 2: "
+             "without a threshold, a method that always answers gets them all wrong.\n")
+    L.append("| Method | Mails answered | Correctly sorted among those answered | Cost per 1,000 mails | Median time / mail |")
     L.append("|---|---|---|---|---|")
-    covered = [i for i, r in enumerate(rules) if r["pred"]]
-    p_rules = accuracy(rules, mails, covered)
-    L.append(f"| Sender rules (no AI) | {pct(len(covered) / n)} | {pct(p_rules) if p_rules is not None else '—'} | $0 | ~0 ms |")
-    for k, r in res.items():
+    covered = [i for i in filed if t.rules[i]["pred"]]
+    L.append(f"| Sender rules (no AI) | {rate(len(covered), len(filed))} | {rate(*hits(t.rules, t.mails, covered))} | $0 | ~0 ms |")
+    for k, r in t.res.items():
         price = ((cfg.jev_price, 0) if k.startswith("jev") else (cfg.embed_price, 0) if k == "history"
                  else (cfg.llm_price_in, cfg.llm_price_out))
-        ms = statistics.median(x["ms"] for x in r)
-        L.append(f"| {names[k]} | 100% | **{pct(accuracy(r, mails))}** | ${cost_per_1000(r, *price):.4f} | {ms:.0f} ms |")
+        answered = [i for i in filed if r[i]["pred"] is not None]
+        L.append(f"| {names[k]} | {rate(len(answered), len(filed))} | **{rate(*hits(r, t.mails, answered))}** | "
+                 f"${cost_per_1000(r, *price):.4f} | {median_ms(r):.0f} ms |")
     L.append("")
-    no_rule = [i for i in range(n) if not rules[i]["pred"]]
-    if no_rule:
-        L.append(f"**On the {len(no_rule)} mails that no rule covers** (the real work of the AI): "
-                 + ", ".join(f"{names[k]} {pct(accuracy(r, mails, no_rule))}" for k, r in res.items()) + ".\n")
-    if cfg.llm_price_default and "llm" in res:
+    no_rule = [i for i in filed if not t.rules[i]["pred"]]
+    if no_rule and t.res:
+        L.append(f"**On the {len(no_rule)} mails that no rule covers** (the real work of a model), correctly sorted "
+                 "among all of them:\n")
+        for k, r in t.res.items():
+            L.append(f"- {names[k]}: {rate(*hits(r, t.mails, no_rule))}")
+        L.append("")
+    failed = {k: sum(1 for x in r if x.get("error")) for k, r in t.res.items()}
+    if any(failed.values()):
+        L.append("> Failed requests, counted as \"no answer\": "
+                 + ", ".join(f"{names[k]} {n}" for k, n in failed.items() if n) + ".\n")
+    if cfg.llm_price_default and "llm" in t.res:
         L.append("> LLM cost computed with a default price ($0.10 / $0.30 per million tokens): "
                  "set `LLM_INPUT_PRICE` and `LLM_OUTPUT_PRICE` to the real price of your model.\n")
-
-    if "jev_fr" in res and "jev_en" in res:
-        a, b = accuracy(res["jev_fr"], mails), accuracy(res["jev_en"], mails)
-        L.append(f"**FR vs EN criteria:** {pct(a)} versus {pct(b)} → "
-                 + ("English criteria help." if b > a + 0.02 else
-                    "French criteria are enough." if a >= b - 0.02 else "small gap.") + "\n")
     return L
 
 
-def jev_threshold(ctx: ReportContext) -> List[str]:
-    """2. Filing only above a confidence threshold: how much is filed, how accurately."""
-    best = ctx.best_jev
-    if not best:
+def thresholds(ctx: ReportContext) -> List[str]:
+    """2. The key table: threshold chosen on validation, verified on test."""
+    methods = ctx.main_methods
+    if not methods:
         return []
-    mails, n, r = ctx.mails, ctx.n, ctx.res[best]
-    L = [f"## 2. Jev with a confidence threshold ({ctx.names[best].lower()})\n"]
-    L.append("Below the threshold, the mail **stays in the inbox** instead of being filed. "
-             "This is the key trade-off of the product: filing a lot, without mistakes.\n")
-    L.append("| Threshold | Mails filed automatically | Correctly sorted among those filed | Left in the inbox |")
-    L.append("|---|---|---|---|")
-    for s in config.THRESHOLDS:
-        idx = [i for i in range(n) if r[i]["confidence"] >= s]
-        p = accuracy(r, mails, idx)
-        L.append(f"| {s:.2f} | {pct(len(idx) / n)} | {pct(p) if p is not None else '—'} | {pct(1 - len(idx) / n)} |")
+    t, names, target = ctx.test, ctx.names, ctx.args.target_precision
+    L = ["## 2. Filing automatically: threshold chosen on validation, verified on test\n"]
+    L.append("A method **files** a mail when its confidence reaches the threshold; otherwise the mail stays "
+             f"\"to sort\". For each method, the threshold kept is the lowest one that gives at least **{pct(target)} "
+             f"of correct mails among those filed** on the validation split (and files at least {config.MIN_FILED} "
+             "of them). It is then applied, once, to the test split: that row is the result.\n")
+    L.append("| Method | Threshold | Validation: filed | Validation: correct among filed | **Test: filed** "
+             f"| **Test: correct among filed** | Test: \"{config.NO_FOLDER}\" mails filed anyway |")
+    L.append("|---|---|---|---|---|---|---|")
+    verdicts = []
+    for k in methods:
+        choice = ctx.choices[k]
+        label = fmt_threshold(choice.threshold)
+        if k == "history" and choice.threshold is not None:
+            label += f" (similarity floor {choice.min_similarity:.2f})"
+        if choice.threshold is None:
+            L.append(f"| {names[k]} | {label} | — | — | — | — | — |")
+            verdicts.append(f"- {names[k]}: no threshold reaches {pct(target)} on the validation split. "
+                            "It cannot file on its own; at best it suggests.")
+            continue
+        sv, st = choice.validation, selective(t.res[k], t.mails, choice.threshold)
+        L.append(f"| {names[k]} | {label} | {rate(sv.filed, sv.n)} | {rate(sv.correct, sv.filed)} | "
+                 f"**{rate(st.filed, st.n)}** | **{rate(st.correct, st.filed)}** | {rate(st.none_filed, st.none)} |")
+        if not st.filed:
+            verdicts.append(f"- {names[k]}: files nothing on the test split at this threshold.")
+        elif st.precision >= target:
+            verdicts.append(f"- {names[k]}: the target holds on the test split ({pct(st.precision)} ≥ {pct(target)}).")
+        else:
+            verdicts.append(f"- {names[k]}: the target does **not** hold on the test split "
+                            f"({pct(st.precision)} < {pct(target)}): the threshold chosen on validation was optimistic.")
     L.append("")
-    L.append("**Calibration** (if Jev is well calibrated, \"confidence\" ≈ \"success rate\"):\n")
-    L += calibration_rows(r, mails)
+    L += verdicts + [""]
+    L.append("Read the interval before the rate: with a few dozen filed mails, \"100%\" may well be 90% in real life.\n")
+
+    for k in methods:
+        choice = ctx.choices[k]
+        L.append(f"**{names[k]}, validation split, every threshold tried**"
+                 + (f" (similarity floor {choice.min_similarity:.2f})" if k == "history" else "") + ":\n")
+        L.append("| Threshold | Filed | Correct among filed | |")
+        L.append("|---|---|---|---|")
+        for threshold, s in choice.grid:
+            L.append(f"| {threshold:.2f} | {rate(s.filed, s.n)} | {rate(s.correct, s.filed)} | "
+                     f"{'← kept' if threshold == choice.threshold else ''} |")
+        L.append("")
+    return L
+
+
+def calibration(ctx: ReportContext) -> List[str]:
+    """3. Is a method right as often as it claims?"""
+    methods = ctx.main_methods
+    if not methods:
+        return []
+    t = ctx.test
+    L = ["## 3. Calibration: is a method right as often as it claims? (test split)\n"]
+    L.append("Mails grouped by the confidence the method stated. Well calibrated: the success rate of a group "
+             "falls inside its confidence range. Overconfident: it falls below.\n")
+    for k in methods:
+        r = t.res[k]
+        L.append(f"**{ctx.names[k]}**\n")
+        L.append("| Stated confidence | Actual success rate |")
+        L.append("|---|---|")
+        for lo, hi in config.CALIBRATION_BINS:
+            idx = [i for i in range(t.n) if r[i]["pred"] is not None and lo <= r[i]["confidence"] < hi]
+            if idx:
+                L.append(f"| {lo:.1f} – {min(hi, 1):.1f} | {rate(*hits(r, t.mails, idx))} |")
+        L.append("")
+    return L
+
+
+def cascade(split: Split, stages) -> dict:
+    """Runs a cascade on a split. `stages`: [(name, predictions, threshold)], cheapest first;
+    the first stage that files the mail wins."""
+    out = {"n": split.n, "filed": 0, "correct": 0, "none": 0, "none_filed": 0, "by_stage": Counter()}
+    for i, m in enumerate(split.mails):
+        no_folder = m["folder"] == config.NO_FOLDER
+        out["none"] += no_folder
+        for name, predictions, threshold in stages:
+            if threshold is not None and files(predictions[i], threshold):
+                out["filed"] += 1
+                out["by_stage"][name] += 1
+                out["correct"] += is_correct(predictions[i], m)
+                out["none_filed"] += no_folder
+                break
+    return out
+
+
+def cascade_without_llm(ctx: ReportContext) -> List[str]:
+    """4. The cascade of the app: rules, then history, then Jev, otherwise "to sort"."""
+    if "history" not in ctx.test.res:
+        return []
+    best = ctx.best_jev
+    L = ["## 4. Cascade without LLM: rules → history" + (" → Jev" if best else "") + " → otherwise \"to sort\"\n"]
+    used = [("history", ctx.choices["history"])] + ([(best, ctx.choices[best])] if best else [])
+    L.append("Each stage files with the threshold kept in section 2 ("
+             + ", ".join(f"{ctx.names[k].split(',')[0].split(' (')[0]}: {fmt_threshold(c.threshold)}" for k, c in used)
+             + "); a rule files as soon as it applies. A stage without a threshold files nothing.\n")
+    L.append("| Split | Filed automatically | Correct among filed | of which rules | of which history"
+             + (" | of which Jev" if best else "") + f" | \"{config.NO_FOLDER}\" mails filed anyway |")
+    L.append("|---|---|---|---|---" + ("|---" if best else "") + "|---|")
+    for name, split in (("validation", ctx.validation), ("**test**", ctx.test)):
+        stages = [("rules", split.rules, 0.0), ("history", split.res["history"], ctx.choices["history"].threshold)]
+        if best:
+            stages.append(("jev", split.res[best], ctx.choices[best].threshold))
+        c = cascade(split, stages)
+        L.append(f"| {name} | {rate(c['filed'], c['n'])} | {rate(c['correct'], c['filed'])} | "
+                 f"{pct(c['by_stage']['rules'] / c['n'])} | {pct(c['by_stage']['history'] / c['n'])} | "
+                 + (f"{pct(c['by_stage']['jev'] / c['n'])} | " if best else "") + f"{rate(c['none_filed'], c['none'])} |")
+    L.append("")
+    r = selective(ctx.test.rules, ctx.test.mails, 0.0)
+    L.append(f"Rules alone on the test split: filed {rate(r.filed, r.n)}, correct among filed {rate(r.correct, r.filed)}, "
+             f"\"{config.NO_FOLDER}\" mails filed anyway {rate(r.none_filed, r.none)}.\n")
     return L
 
 
 def cascade_with_llm(ctx: ReportContext) -> List[str]:
-    """3. Cheapest first: rules, then Jev, and the LLM only when Jev is not confident enough."""
+    """5. Cheapest first: rules, then Jev, and the LLM for everything Jev is not sure about."""
     best = ctx.best_jev
-    if not best or "llm" not in ctx.res:
+    if not best or "llm" not in ctx.test.res:
         return []
-    cfg, mails, rules, n = ctx.cfg, ctx.mails, ctx.rules, ctx.n
-    rj, rl = ctx.res[best], ctx.res["llm"]
-    L = ["## 3. Cascade: rules → Jev → LLM only if Jev hesitates\n"]
-    L.append("| Jev threshold | Correctly sorted overall | Sent to the LLM | Cost per 1,000 mails |")
-    L.append("|---|---|---|---|")
-    for s in config.THRESHOLDS[1:]:
+    cfg, t = ctx.cfg, ctx.test
+    rj, rl, kept = t.res[best], t.res["llm"], ctx.choices[best].threshold
+    L = ["## 5. Cascade with LLM: rules → Jev → the LLM answers whenever Jev hesitates (test split)\n"]
+    L.append("Here every mail is filed (the LLM always answers), so this measures accuracy against cost, "
+             "not safe automatic filing.\n")
+    L.append("| Jev threshold | Correctly sorted overall | Sent to the LLM | Cost per 1,000 mails | |")
+    L.append("|---|---|---|---|---|")
+    for s in config.THRESHOLDS:
         correct, llm_count, cost = 0, 0, 0.0
-        for i in range(n):
-            if rules[i]["pred"]:
-                pred = rules[i]["pred"]
+        for i in range(t.n):
+            if t.rules[i]["pred"]:
+                answer = t.rules[i]
             else:
                 cost += rj[i]["tokens_in"] * cfg.jev_price / 1e6
-                if rj[i]["confidence"] >= s:
-                    pred = rj[i]["pred"]
+                if files(rj[i], s):
+                    answer = rj[i]
                 else:
                     llm_count += 1
-                    pred = rl[i]["pred"]
+                    answer = rl[i]
                     cost += (rl[i]["tokens_in"] * cfg.llm_price_in + rl[i]["tokens_out"] * cfg.llm_price_out) / 1e6
-            correct += pred == mails[i]["folder"]
-        L.append(f"| {s:.2f} | {pct(correct / n)} | {pct(llm_count / n)} | ${1000 * cost / n:.4f} |")
-    p_llm = accuracy(rl, mails)
-    L.append(f"\nReference, LLM alone: {pct(p_llm)} for ${cost_per_1000(rl, cfg.llm_price_in, cfg.llm_price_out):.4f} / 1,000 mails.\n")
-    return L
-
-
-def cascade_without_llm(ctx: ReportContext) -> List[str]:
-    """3 bis. The cascade of the app: rules, then history, then Jev, otherwise "to sort"."""
-    if "history" not in ctx.res:
-        return []
-    args, mails, rules, n = ctx.args, ctx.mails, ctx.rules, ctx.n
-    best = ctx.best_jev
-    rh = ctx.res["history"]
-    rj = ctx.res[best] if best else None
-    stages = "rules → history → Jev" if rj else "rules → history"
-    L = [f"## 3 bis. Cascade without LLM: {stages} → otherwise \"to sort\"\n"]
-    L.append("The threshold in the column applies to the history"
-             + (f"; Jev only files if its confidence is ≥ {args.jev_threshold:.2f} (`--jev-threshold`)" if rj else "")
-             + ". Otherwise, the mail stays in the inbox (\"to sort\").\n")
-    L.append("| Threshold | Filed automatically | Correctly sorted among those filed | of which rules | of which history"
-             + (" | of which Jev" if rj else "") + " | To sort |")
-    L.append("|---|---|---|---|---" + ("|---" if rj else "") + "|---|")
-    for s in config.THRESHOLDS[1:]:
-        filed, correct, by_stage = 0, 0, Counter()
-        for i in range(n):
-            if rules[i]["pred"]:
-                pred, stage = rules[i]["pred"], "rules"
-            elif rh[i]["confidence"] >= s and rh[i]["pred"]:
-                pred, stage = rh[i]["pred"], "history"
-            elif rj and rj[i]["confidence"] >= args.jev_threshold and rj[i]["pred"]:
-                pred, stage = rj[i]["pred"], "jev"
-            else:
-                continue
-            filed += 1
-            by_stage[stage] += 1
-            correct += pred == mails[i]["folder"]
-        L.append(f"| {s:.2f} | {pct(filed / n)} | {pct(correct / filed) if filed else '—'} | "
-                 f"{pct(by_stage['rules'] / n)} | {pct(by_stage['history'] / n)} | "
-                 + (f"{pct(by_stage['jev'] / n)} | " if rj else "") + f"{pct(1 - filed / n)} |")
-    L.append("")
-    L.append("**History calibration** (confidence = share of the vote of the winning folder among the "
-             f"{config.K_NEIGHBORS} nearest neighbors):\n")
-    L += calibration_rows(rh, mails)
+            correct += is_correct(answer, t.mails[i])
+        L.append(f"| {s:.2f} | {rate(correct, t.n)} | {pct(llm_count / t.n)} | ${1000 * cost / t.n:.4f} | "
+                 f"{'← Jev threshold kept in section 2' if s == kept else ''} |")
+    L.append(f"\nReference, LLM alone: {rate(*hits(rl, t.mails))} for "
+             f"${cost_per_1000(rl, cfg.llm_price_in, cfg.llm_price_out):.4f} / 1,000 mails.\n")
     return L
 
 
 def history_learning_curve(ctx: ReportContext) -> List[str]:
-    """3 ter. How many filed mails per folder does the history need? (--curve)"""
+    """6. How many filed mails per folder does the history need? (--curve)"""
     if not ctx.curve:
         return []
-    L = ["## 3 ter. History: how many filed mails are needed per folder?\n"]
+    t, threshold = ctx.test, ctx.choices["history"].threshold
+    L = ["## 6. History: how many filed mails are needed per folder? (test split)\n"]
     L.append("Each folder only keeps its N most recent mails"
              + (" older than the tested mail" if ctx.args.chronological else "") + ".\n")
-    L.append(f"| N mails per folder | Correctly sorted | Filed automatically (confidence ≥ {config.CURVE_THRESHOLD}) "
-             "| Correctly sorted among them |")
-    L.append("|---|---|---|---|")
-    for n_max, p, share, p_confident in ctx.curve:
-        L.append(f"| {n_max or 'all'} | {pct(p)} | {pct(share)} | {pct(p_confident) if p_confident is not None else '—'} |")
+    L.append("| N mails per folder | Correctly sorted (mails with a folder, no threshold) | "
+             + (f"Filed at the threshold kept ({threshold:.2f}) | Correct among filed |" if threshold is not None else ""))
+    L.append("|---|---|" + ("---|---|" if threshold is not None else ""))
+    filed = with_folder(t.mails)
+    for n_max, votes in ctx.curve:
+        r = [{"pred": p, "confidence": c} for p, c in votes]
+        line = f"| {n_max or 'all'} | {rate(*hits(r, t.mails, filed))} |"
+        if threshold is not None:
+            s = selective(r, t.mails, threshold)
+            line += f" {rate(s.filed, s.n)} | {rate(s.correct, s.filed)} |"
+        L.append(line)
     L.append("")
     return L
 
 
 def per_folder(ctx: ReportContext) -> List[str]:
-    """4. A global score can hide one folder that goes wrong."""
-    mails, res, names = ctx.mails, ctx.res, ctx.names
-    L = ["## 4. Success per folder\n"]
-    headers = ["Folder", "Count"] + [names[k] for k in res]
+    """7. A global score can hide one folder that goes wrong."""
+    t, names = ctx.test, ctx.names
+    if not t.res:
+        return []
+    L = ["## 7. Success per folder: every answer taken, no threshold (test split)\n"]
+    L.append("Share of the mails of each folder that are put back in it, with the 95% interval. "
+             "With so few mails per folder, only large gaps mean something.\n")
+    headers = ["Folder", "Mails"] + [names[k] for k in t.res]
     L.append("| " + " | ".join(headers) + " |")
     L.append("|" + "---|" * len(headers))
     per = defaultdict(list)
-    for i, m in enumerate(mails):
-        per[m["folder"]].append(i)
-    for d in sorted(per, key=lambda d: -len(per[d])):
-        cells = [d, str(len(per[d]))] + [pct(accuracy(res[k], mails, per[d])) for k in res]
+    for i in with_folder(t.mails):
+        per[t.mails[i]["folder"]].append(i)
+    for d in sorted(per, key=lambda d: (-len(per[d]), d)):
+        cells = [d, str(len(per[d]))] + [rate(*hits(t.res[k], t.mails, per[d])).rsplit(" (", 1)[0] for k in t.res]
         L.append("| " + " | ".join(cells) + " |")
     L.append("")
     return L
 
 
 def confusions(ctx: ReportContext) -> List[str]:
-    """5. Which folders does Jev mix up?"""
-    best = ctx.best_jev
-    if not best:
-        return []
-    mails, r = ctx.mails, ctx.res[best]
-    conf = Counter((mails[i]["folder"], r[i]["pred"] or "(none)")
-                   for i in range(ctx.n) if r[i]["pred"] != mails[i]["folder"])
-    if not conf:
-        return []
-    L = [f"## 5. Most frequent confusions ({ctx.names[best].lower()})\n"]
-    L.append("| True folder | Wrongly filed in | Count |")
-    L.append("|---|---|---|")
-    for (v, p), c in conf.most_common(10):
-        L.append(f"| {v} | {p} | {c} |")
-    L.append("\nTip: two folders that are often confused may need a more precise description "
-             "in `folders.csv`, or should be merged.\n")
+    """8. Which folders does a method mix up?"""
+    t = ctx.test
+    L = []
+    for k in [m for m in ("history", ctx.best_jev) if m and m in t.res]:
+        r = t.res[k]
+        conf = Counter((t.mails[i]["folder"], r[i]["pred"] or "(no answer)")
+                       for i in range(t.n) if r[i]["pred"] != t.mails[i]["folder"]
+                       and not (t.mails[i]["folder"] == config.NO_FOLDER and r[i]["pred"] is None))
+        if not conf:
+            continue
+        if not L:
+            L.append("## 8. Most frequent confusions: every answer taken, no threshold (test split)\n")
+        L.append(f"**{ctx.names[k]}**\n")
+        L.append("| True folder | Answer | Count |")
+        L.append("|---|---|---|")
+        for (true, answer), c in sorted(conf.items(), key=lambda x: (-x[1], x[0]))[:10]:
+            L.append(f"| {true} | {answer} | {c} |")
+        L.append("")
     return L
 
 
 def reading_guide(ctx: ReportContext) -> List[str]:
-    L = ["## 6. How to read these results\n"]
-    L.append("- **What matters for the product** is the row of table 2 where \"correctly sorted among those filed\" "
-             "exceeds ~95%: that is the share of mails you can file without the user losing trust.")
-    L.append("- If the cascade (table 3) reaches the accuracy of the LLM alone for a fraction of its cost, "
-             "the rules → Jev → LLM architecture is validated.")
-    L.append("- The expected answers are **your own filing**: if it was itself inconsistent "
+    L = ["## How to read these results\n"]
+    L.append("- **What matters for the product** is the test row of section 2: the share of mails a method can "
+             "file on its own, and how often it is right when it does. Section 1 has no threshold: it says how good "
+             "the suggestions are, not what can be automated.")
+    L.append("- A threshold is only worth what the validation split was worth: if the test row falls clearly below "
+             "the target, the method is not stable enough to file on its own.")
+    L.append(f"- The \"{config.NO_FOLDER}\" mails come from folders the methods were never shown. A method that files "
+             "them anyway is confidently wrong: this is the error a user forgives least.")
+    L.append("- The expected answers are **the owner's own filing**: if it was itself inconsistent "
              "(the same type of mail in two folders), no method can reach 100%.")
-    L.append("- Jev is mostly trained in English: if \"EN criteria\" clearly beats \"FR criteria\", "
-             "keep the folder descriptions in English in the app.")
+    L.append("- One mailbox is one case. A result measured on it says nothing certain about another mailbox, "
+             "another language or another way of filing.")
     return L

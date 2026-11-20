@@ -27,7 +27,8 @@ A model does not always follow the format, so the parsing is tolerant:
 
 ## What the evals look at
 
-Accuracy and cost per 1,000 mails, and the **cascade**: rules first, then Jev, and the LLM only when Jev
+Accuracy and cost per 1,000 mails, its threshold and calibration like the other methods (its confidence
+is only what it says about itself), and the **cascade**: rules first, then Jev, and the LLM only when Jev
 hesitates. The question is whether the cascade reaches the accuracy of the LLM alone for a fraction of
 its cost.
 

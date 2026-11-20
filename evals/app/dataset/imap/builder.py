@@ -8,9 +8,6 @@ Nothing is modified in the mailbox: folders are opened read-only and read with B
 The password is prompted for on the keyboard (or read from the IMAP_PASSWORD variable).
 """
 
-import email
-import email.policy
-import email.utils
 import getpass
 import imaplib
 import os
@@ -19,8 +16,8 @@ import sys
 
 from app import config
 from app.dataset.csv_file import write_mails
-from app.dataset.extraction import message_text
-from app.dataset.selection import ambiguous_ids
+from app.dataset.extraction import dataset_row
+from app.dataset.selection import finalize, print_summary
 
 from .folders import is_system_folder, list_folders, quote
 
@@ -42,24 +39,7 @@ def export_folder(imap, imap_name, readable_name, maximum):
         raw = next((d[1] for d in data if isinstance(d, tuple)), None)
         if not raw:
             continue
-        msg = email.message_from_bytes(raw, policy=email.policy.default)
-        try:
-            sender_name, address = email.utils.parseaddr(str(msg.get("From", "")))
-        except Exception:
-            sender_name, address = "", ""
-        try:
-            date = email.utils.parsedate_to_datetime(str(msg.get("Date"))).strftime("%Y-%m-%d %H:%M")
-        except Exception:
-            date = ""
-        mails.append({
-            "message_id": str(msg.get("Message-ID", "")).strip() or f"{readable_name}:{uid.decode()}",
-            "folder": readable_name,
-            "date": date,
-            "sender_name": sender_name,
-            "sender_address": address.lower(),
-            "subject": str(msg.get("Subject", "")).strip(),
-            "excerpt": message_text(msg),
-        })
+        mails.append(dataset_row(raw, readable_name, fallback_id=f"{readable_name}:{uid.decode()}"))
     return mails
 
 
@@ -106,26 +86,8 @@ def build_from_imap(args):
         all_mails.extend(mails)
     imap.logout()
 
-    ambiguous = ambiguous_ids(all_mails)
-    seen, final = set(), []
-    for m in all_mails:
-        if m["message_id"] in ambiguous or m["message_id"] in seen:
-            continue
-        seen.add(m["message_id"])
-        final.append(m)
-
-    size = {}
-    for m in final:
-        size[m["folder"]] = size.get(m["folder"], 0) + 1
-    small = {d for d, n in size.items() if n < args.min_per_folder}
-    final = [m for m in final if m["folder"] not in small]
-
+    final, stats = finalize(all_mails, args.max_per_folder, args.min_per_folder)
     write_mails(args.output, final)
-
-    print(f"\n{len(final)} mails written to {args.output} "
-          f"({len(size) - len(small)} folders).")
-    if ambiguous:
-        print(f"  {len(ambiguous)} mails present in several folders were discarded.")
-    if small:
-        print(f"  Folders too small, skipped: {', '.join(sorted(small))}")
-    print("Next step: python3 -m app.main prepare --mails", args.output)
+    print_summary(final, stats, args.output)
+    print("These are real mails: the file is ignored by git, keep it out of any shared folder.")
+    print("Next step: python3 -m app.main prepare --dataset", os.path.dirname(args.output) or ".")

@@ -1,7 +1,7 @@
 """Preparation: folders.csv, the list of folders with a description in French and in English.
 
 Jev and the LLM need these descriptions to know what each folder is for. They can be written
-by hand, or by the LLM from the oldest mails of each folder."""
+by hand, or by the LLM from the oldest mails of each folder (history split only)."""
 
 import re
 import sys
@@ -9,9 +9,11 @@ from collections import defaultdict
 
 from app import config
 from app.api.cache import Cache
+from app.api.client import APIError
 from app.api.llm import extract_json, llm_call
 from app.config import Config
-from app.dataset.csv_file import read_folders, read_mails, write_folders
+from app.dataset.csv_file import read_folders, write_folders
+from app.evaluation.evaluate import load_dataset
 
 
 def describe_folder(cfg, cache, folder, examples_mails):
@@ -32,37 +34,41 @@ def describe_folder(cfg, cache, folder, examples_mails):
 
 
 def prepare(args):
-    cfg, cache = Config(), Cache(args.cache)
-    mails = read_mails(args.mails)
+    cfg, cache = Config(offline=args.offline), Cache(args.cache)
+    mails = load_dataset(args)
     by_folder = defaultdict(list)
     for m in mails:
-        by_folder[m["folder"]].append(m)
+        if m["folder"] != config.NO_FOLDER:
+            by_folder[m["folder"]].append(m)
     existing = read_folders(args.folders) or {}
-    rows, sample = [], []
+    rows = []
 
-    if args.generate_descriptions and not cfg.llm_key:
+    if args.generate_descriptions and not cfg.available(cfg.llm_key):
         sys.exit("--generate-descriptions needs LLM_API_KEY.")
 
     for d in sorted(by_folder):
         desc = existing.get(d, {"fr": "", "en": ""})
         if args.generate_descriptions:
-            # Each folder is described from its OLDEST mails (a quarter of the
-            # folder, 2 to 10 mails); they will be excluded from the test to avoid cheating.
-            size = max(2, min(10, len(by_folder[d]) // 4))
-            oldest = sorted(by_folder[d], key=lambda m: m["date"])[:size]
-            sample += [m["message_id"] for m in oldest]
-            desc = describe_folder(cfg, cache, d, oldest)
-            print(f"  {d} → {desc['fr']}")
+            # Each folder is described from its OLDEST mails, taken in the history split only
+            # (up to 10): the validation and test mails never help to write a description.
+            oldest = sorted((m for m in by_folder[d] if m["split"] == "history"), key=lambda m: m["date"])[:10]
+            if len(oldest) < 2:
+                print(f"  {d} → (fewer than 2 mails in the history: no description, the name only)")
+                desc = {"fr": "", "en": ""}
+            else:
+                try:
+                    desc = describe_folder(cfg, cache, d, oldest)
+                except APIError as e:
+                    sys.exit(f"  ! {d}: {e}")
+                print(f"  {d} → {desc['fr']}")
         rows.append({"folder": d, "mail_count": len(by_folder[d]),
                      "description_fr": desc["fr"], "description_en": desc["en"]})
     cache.save()
 
     write_folders(args.folders, rows)
-    if sample:
-        with open(config.SAMPLE_FILE, "w", encoding="utf-8") as f:
-            f.write("\n".join(sample))
     print(f"\n{len(rows)} folders written to {args.folders}.")
     if not args.generate_descriptions:
         print("Fill in the description_fr / description_en columns (one sentence each),\n"
               "or re-run with --generate-descriptions so that the LLM writes them.")
-    print("Next step: python3 -m app.main run --mails", args.mails)
+    print("Next step: python3 -m app.main run", f"--dataset {args.dataset}" if args.dataset else f"--mails {args.mails}",
+          "--chronological")

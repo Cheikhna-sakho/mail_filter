@@ -1,37 +1,24 @@
-"""From a raw message to the text excerpt kept in the dataset."""
+"""From a raw message to the fields kept in the dataset.
 
-import html
-import re
+The implementation is `shared/mailtext`, the one the backend uses when it imports a mail:
+the evals measure exactly the text the app produces. Do not re-implement it here.
+"""
 
-from app import config
+from mailtext import extract, html_to_text, message_text
 
-
-def html_to_text(content: str) -> str:
-    content = re.sub(r"(?is)<(script|style|head).*?</\1>", " ", content)
-    content = re.sub(r"(?s)<[^>]+>", " ", content)
-    return html.unescape(content)
+__all__ = ["extract", "html_to_text", "message_text", "dataset_row"]
 
 
-def message_text(msg) -> str:
-    body = ""
-    try:
-        part = msg.get_body(preferencelist=("plain", "html"))
-        if part is not None:
-            body = part.get_content()
-            if part.get_content_type() == "text/html":
-                body = html_to_text(body)
-    except Exception:
-        for part in msg.walk():
-            if part.get_content_maintype() == "text":
-                try:
-                    body = part.get_content()
-                except Exception:
-                    payload = part.get_payload(decode=True) or b""
-                    body = payload.decode("utf-8", "replace")
-                if part.get_content_subtype() == "html":
-                    body = html_to_text(body)
-                break
-    # Strip the quotes of previous replies and collapse whitespace
-    lines = [l for l in body.splitlines() if not l.lstrip().startswith(">")]
-    body = re.sub(r"\s+", " ", " ".join(lines)).strip()
-    return body[:config.EXCERPT_LENGTH]
+def dataset_row(raw: bytes, folder: str, fallback_id: str) -> dict:
+    """A row of mails.csv from a raw mail. The date is written in UTC so that dates of
+    different senders compare correctly ("older than" is a string comparison)."""
+    fields = extract(raw)
+    return {
+        "message_id": fields["message_id"] or fallback_id,
+        "folder": folder,
+        "date": fields["date"].strftime("%Y-%m-%d %H:%M") if fields["date"] else "",
+        "sender_name": fields["sender_name"],
+        "sender_address": fields["sender_address"],
+        "subject": fields["subject"],
+        "excerpt": fields["excerpt"],
+    }

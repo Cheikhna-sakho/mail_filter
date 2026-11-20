@@ -17,9 +17,15 @@ Environment variables:
 import argparse
 import os
 
+import mailtext
+
 # --- Dataset
 MAX_MESSAGE_SIZE = 3_000_000  # beyond that (large attachments), only the header is kept
-EXCERPT_LENGTH = 1500         # body characters kept per mail
+EXCERPT_LENGTH = mailtext.EXCERPT_LENGTH  # set in shared/mailtext: the same value as in the app
+NO_FOLDER = "(no folder)"     # expected answer of a mail that must stay "to sort"
+SPLIT_SHARES = (0.6, 0.2, 0.2)  # history / validation / test, from the oldest to the most recent mails
+HOLDOUT_ONE_IN = 5            # about one folder in 5 is held out and feeds the "no folder" class (0: none)
+PUBLIC_DIRS = ("datasets", "example")  # under evals/: public or fictional mails, the only ones sent as they are
 
 # --- Rules
 # Consumer webmails: the domain says nothing about the sender, so no domain rule.
@@ -32,19 +38,21 @@ WEBMAILS = {"gmail.com", "googlemail.com", "yahoo.fr", "yahoo.com", "hotmail.fr"
 K_NEIGHBORS = 5
 EMBED_BATCH_SIZE = 32
 CURVE_SIZES = (3, 5, 10, 20, 30)   # history sizes per folder tested by --curve
-CURVE_THRESHOLD = 0.9
+# Similarity floors tried on the validation split: a neighbor below the floor does not vote.
+SIMILARITY_FLOORS = (0.0, 0.70, 0.75, 0.80, 0.85, 0.90)
 
-# --- Report
-THRESHOLDS = [0.0, 0.5, 0.6, 0.7, 0.8, 0.9, 0.95]
-
-# --- Files
-SAMPLE_FILE = "description_sample.txt"   # mails used to write the descriptions, excluded from the test
+# --- Thresholds: chosen on the validation split, verified on the test split
+TARGET_PRECISION = 0.95       # share of correct mails wanted among the mails filed automatically
+MIN_FILED = 20                # a threshold filing fewer validation mails than this proves nothing
+THRESHOLDS = [0.5, 0.55, 0.6, 0.65, 0.7, 0.75, 0.8, 0.85, 0.9, 0.95, 0.98]
+CALIBRATION_BINS = [(0, .5), (.5, .7), (.7, .9), (.9, 1.01)]
 
 
 class Config:
     """Keys, models and prices, read from the environment."""
 
-    def __init__(self):
+    def __init__(self, offline: bool = False):
+        self.offline = offline   # answers come from the cache only: no key needed, no request sent
         self.jev_key = os.environ.get("TYPESAFE_API_KEY", "")
         self.jev_url = os.environ.get("TYPESAFE_BASE_URL", "https://api.typesafe.ai").rstrip("/")
         self.jev_model = os.environ.get("JEV_MODEL", "jev-1.13.0")
@@ -59,8 +67,39 @@ class Config:
         self.embed_model = os.environ.get("EMBED_MODEL", "mistral-embed")
         self.embed_price = float(os.environ.get("EMBED_PRICE", "0.10"))
 
+    def available(self, key: str) -> bool:
+        """A method can run with its key, or without it when its answers are in the cache."""
+        return self.offline or bool(key)
 
-def parse_args() -> argparse.Namespace:
+
+def _dataset_options(p, files):
+    p.add_argument("--dataset", metavar="DIR",
+                   help="folder of a dataset: every file below is read / written there under its default name")
+    for name, default, text in files:
+        p.add_argument(f"--{name}", metavar="FILE", help=f"{text} (default: {default})")
+    p.set_defaults(_files={name: default for name, default, _ in files})
+
+
+def _privacy_options(p):
+    p.add_argument("--anonymize", action="store_true",
+                   help="replace names and addresses by pseudonyms before anything is sent to an API "
+                        "(required for a dataset outside datasets/ and example/)")
+    p.add_argument("--extra-names", default="",
+                   help="with --anonymize: other names to remove from the texts, comma-separated (yours, for example)")
+    p.add_argument("--offline", action="store_true",
+                   help="send nothing: only use the answers already in the cache (no key needed)")
+
+
+def resolve_files(args) -> None:
+    """Fills args.mails, args.cache… : the given value, else the default name inside --dataset."""
+    for name, default in getattr(args, "_files", {}).items():
+        if getattr(args, name) is None:
+            if args.dataset and name == "cache":
+                default += ".gz"  # a versioned cache is kept compressed
+            setattr(args, name, os.path.join(args.dataset, default) if args.dataset else default)
+
+
+def parse_args(argv=None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         prog="python3 -m app.main",
         description="Evals of the mail sorting methods: rules, Jev, LLM, history, cascades.")
@@ -73,8 +112,10 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--user", required=True, help="your mail address")
     p.add_argument("--folders", help="comma-separated list of folders (otherwise: all except system folders)")
     p.add_argument("--max-per-folder", type=int, default=40, help="most recent mails kept per folder (default 40)")
-    p.add_argument("--min-per-folder", type=int, default=5, help="skip smaller folders (default 5)")
-    p.add_argument("--output", default="mails.csv")
+    p.add_argument("--min-per-folder", type=int, default=5,
+                   help="smaller folders go to the \"no folder\" class (default 5)")
+    p.add_argument("--output", default=os.path.join("private", "mails.csv"),
+                   help="default private/mails.csv (private/ is ignored by git)")
     p.add_argument("--list", action="store_true", help="only print the folders, then stop")
 
     p = commands.add_parser("dataset-enron", help="converts an Enron mailbox (maildir) to a test CSV",
@@ -82,33 +123,38 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--maildir", default="maildir", help="maildir/ folder of the corpus (default: ./maildir)")
     p.add_argument("--user", required=True, help="e.g. williams-w3, farmer-d, lokay-m, kitchen-l, beck-s")
     p.add_argument("--max-per-folder", type=int, default=40, help="most recent mails kept per folder (default 40)")
-    p.add_argument("--min-per-folder", type=int, default=5, help="skip smaller folders (default 5)")
-    p.add_argument("--output", default="mails.csv")
+    p.add_argument("--min-per-folder", type=int, default=5,
+                   help="smaller folders go to the \"no folder\" class (default 5)")
+    p.add_argument("--output", help="default datasets/enron-<user>/mails.csv")
 
     p = commands.add_parser("prepare", help="creates folders.csv from the mails",
                             description="Creates folders.csv (list of folders + descriptions) from the mails.")
-    p.add_argument("--mails", default="mails.csv")
-    p.add_argument("--folders", default="folders.csv", help="list of folders + descriptions")
+    _dataset_options(p, [("mails", "mails.csv", "the dataset"),
+                         ("folders", "folders.csv", "list of folders + descriptions"),
+                         ("cache", "api_cache.json", "answers of the APIs")])
     p.add_argument("--generate-descriptions", action="store_true", help="the LLM writes the descriptions")
-    p.add_argument("--cache", default="api_cache.json")
+    _privacy_options(p)
 
     p = commands.add_parser("run", help="tests the sorting methods and writes the report",
-                            description="Tests the sorting of French mails: rules, Jev, LLM, history, cascades.")
-    p.add_argument("--mails", default="mails.csv")
-    p.add_argument("--folders", default="folders.csv", help="list of folders + descriptions")
-    p.add_argument("--limit", type=int, help="only test a sample of N mails")
+                            description="Tests the sorting methods on the validation and test splits: "
+                                        "rules, Jev, LLM, history, cascades.")
+    _dataset_options(p, [("mails", "mails.csv", "the dataset"),
+                         ("folders", "folders.csv", "list of folders + descriptions"),
+                         ("cache", "api_cache.json", "answers of the APIs"),
+                         ("report", "report.md", "the report"),
+                         ("detail", "results_detail.csv", "mail-by-mail results")])
+    p.add_argument("--limit", type=int, help="only test a sample of N mails per split")
     p.add_argument("--no-llm", action="store_true", help="do not call the LLM for classification")
-    p.add_argument("--keep-sample", action="store_true",
-                   help="also evaluate the mails used to write the descriptions (optimistic result)")
     p.add_argument("--chronological", action="store_true",
                    help="rules and history only see the mails older than the tested mail")
     p.add_argument("--curve", action="store_true",
                    help="history: correctly sorted depending on the number of mails kept per folder (3 to 30)")
-    p.add_argument("--jev-threshold", type=float, default=0.95,
-                   help="cascade without LLM: minimum Jev confidence to file (default 0.95)")
+    p.add_argument("--target-precision", type=float, default=TARGET_PRECISION,
+                   help="share of correct mails wanted among the mails filed automatically: each threshold is "
+                        f"chosen on the validation split to reach it (default {TARGET_PRECISION})")
     p.add_argument("--parallel", type=int, default=4, help="simultaneous requests (default 4)")
-    p.add_argument("--report", default="report.md")
-    p.add_argument("--detail", default="results_detail.csv")
-    p.add_argument("--cache", default="api_cache.json")
+    _privacy_options(p)
 
-    return parser.parse_args()
+    args = parser.parse_args(argv)
+    resolve_files(args)
+    return args

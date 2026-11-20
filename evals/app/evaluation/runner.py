@@ -1,14 +1,13 @@
 """Runs a method on every mail, several requests at a time."""
 
 import concurrent.futures as cf
-import sys
 
 from app.api.client import APIError
 
 
 def run_parallel(fn, items, parallel, label):
     """Calls fn(item) for each item and returns the results in the same order.
-    A failed request becomes an empty prediction; if they all fail, the evals stop."""
+    A failed request becomes an empty prediction; if they all fail, returns None."""
     results = [None] * len(items)
     errors = []
     with cf.ThreadPoolExecutor(max_workers=parallel) as ex:
@@ -26,5 +25,6 @@ def run_parallel(fn, items, parallel, label):
     if errors:
         print(f"  ! {len(errors)} errors, e.g.: {errors[0]}")
         if len(errors) == len(items):
-            sys.exit("All requests failed: check the key and the URL.")
+            print("  ! every request failed: method skipped (check the key and the URL)")
+            return None
     return results

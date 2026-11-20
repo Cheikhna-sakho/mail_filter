@@ -19,8 +19,11 @@ in French. The report compares the two (`jev_fr`, `jev_en`).
 ## What the evals look at
 
 - accuracy, and accuracy on the mails no rule covers;
-- **the confidence threshold table**: above which confidence can the mail be filed automatically,
-  and how many mails does that leave in the inbox;
+- **the confidence threshold**: chosen on the validation split to reach the target precision, verified
+  on the test split. Jev always picks one of the folders: on a mail that belongs to none of them, only
+  a low confidence can save it;
 - **calibration**: when Jev says 0.9, is it right 9 times out of 10?
+
+The French or English variant shown in the report is the better one on the validation split.
 
 Needs `TYPESAFE_API_KEY`.
