@@ -89,7 +89,7 @@ def run_methods(args, cfg, cache, mails, to_test, folders, descriptions):
             res["llm"] = r
     elif not args.no_llm:
         print("  (LLM skipped: LLM_API_KEY missing)")
-    if cfg.available(cfg.llm_key):
+    if cfg.embed_local or cfg.available(cfg.llm_key):
         try:
             # The history looks for neighbors among ALL the mails, not only the tested ones.
             embeddings = compute_embeddings(cfg, cache, mails)
@@ -104,7 +104,7 @@ def run_methods(args, cfg, cache, mails, to_test, folders, descriptions):
 
 
 def evaluate(args):
-    cfg, cache = Config(offline=args.offline), Cache(args.cache)
+    cfg, cache = Config(offline=args.offline, embed_local=args.embed_local), Cache(args.cache)
     mails = load_dataset(args)
     descriptions = read_folders(args.folders)
     if descriptions is None:

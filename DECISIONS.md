@@ -79,3 +79,21 @@ Newest last.
 - **Checked by**: `backend/tests/test_sorting.py` (`test_automatic_validations_do_not_vote`,
   `test_thread_ignores_proposed_rejected_and_automatic_labels`).
 - **Not measured**: the evals have no automatic mode over time, so no figure says how much this changes.
+
+## 7. Local embeddings: which models, and how they are compared
+
+- **Decided**: 2026-11-20, before any local model was run on any mail. The results of `mistral-embed`
+  on both mailboxes were known.
+- **Models**: the multilingual models that `fastembed` 0.9.1 offers and that fit a laptop (1 GB or less,
+  CPU only): `sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2` (0.22 GB, reads the first
+  128 tokens of a mail), `sentence-transformers/paraphrase-multilingual-mpnet-base-v2` (1.0 GB, 512
+  tokens), `minishlab/potion-multilingual-128M` (0.5 GB, static embeddings, 512 tokens).
+  `intfloat/multilingual-e5-large` (2.2 GB) is left out for its size.
+- **Comparison**: same mails, same splits, same vote, same grid of thresholds and floors as
+  `mistral-embed`; only the vectors change (`run --history-only --embed-local MODEL`). Each model gets
+  its own report next to the main one. Nothing was tuned for a local model.
+- **Reading**: three models are tried, so the best of the three on the test split is partly luck. A
+  local model is called "close" to `mistral-embed` only if this holds on both mailboxes, for the first
+  suggestion and for the first 3.
+- **Limit**: both mailboxes are in English. "Multilingual" is what the models claim, not something
+  these reports check.

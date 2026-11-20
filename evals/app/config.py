@@ -39,6 +39,12 @@ CURVE_SIZES = (3, 5, 10, 20, 30)   # history sizes per folder tested by --curve
 # Similarity floors tried on the validation split: a neighbor below the floor does not vote.
 SIMILARITY_FLOORS = (0.0, 0.70, 0.75, 0.80, 0.85, 0.90)
 
+# Local, multilingual models compared with the API one (DECISIONS.md, decision 7).
+LOCAL_EMBED_MODELS = ("sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2",
+                      "sentence-transformers/paraphrase-multilingual-mpnet-base-v2",
+                      "minishlab/potion-multilingual-128M")
+LOCAL_EMBED_BATCH_SIZE = 16
+
 # --- Suggestions
 TOP_N = mailsort.TOP_N         # folders proposed for a mail left "to sort" (shared/mailsort)
 
@@ -52,7 +58,7 @@ CALIBRATION_BINS = [(0, .5), (.5, .7), (.7, .9), (.9, 1.01)]
 class Config:
     """Keys, models and prices, read from the environment."""
 
-    def __init__(self, offline: bool = False):
+    def __init__(self, offline: bool = False, embed_local: str = ""):
         self.offline = offline   # answers come from the cache only: no key needed, no request sent
         self.jev_key = os.environ.get("TYPESAFE_API_KEY", "")
         self.jev_url = os.environ.get("TYPESAFE_BASE_URL", "https://api.typesafe.ai").rstrip("/")
@@ -67,6 +73,10 @@ class Config:
         self.llm_json_mode = True
         self.embed_model = os.environ.get("EMBED_MODEL", "mistral-embed")
         self.embed_price = float(os.environ.get("EMBED_PRICE", "0.10"))
+        # --embed-local MODEL: the vectors are computed on this computer, nothing is sent
+        self.embed_local = bool(embed_local)
+        if embed_local:
+            self.embed_model, self.embed_price = embed_local, 0.0
 
     def available(self, key: str) -> bool:
         """A method can run with its key, or without it when its answers are in the cache."""
@@ -149,6 +159,10 @@ def parse_args(argv=None) -> argparse.Namespace:
     p.add_argument("--history-only", action="store_true",
                    help="only the rules and the history: neither Jev nor the LLM is called, so the only "
                         "thing sent is the text of the mails to the embeddings model")
+    p.add_argument("--embed-local", metavar="MODEL", default="",
+                   help="history: compute the embeddings on this computer with this fastembed model "
+                        f"(e.g. {LOCAL_EMBED_MODELS[0]}) instead of the API. The text of the mails is not "
+                        "sent anywhere. Needs the optional dependency: see README")
     p.add_argument("--chronological", action="store_true",
                    help="rules and history only see the mails older than the tested mail")
     p.add_argument("--curve", action="store_true",

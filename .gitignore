@@ -35,3 +35,6 @@ frontend/.next/
 frontend/out/
 frontend/next-env.d.ts
 *.tsbuildinfo
+
+# Optional environment of the evals (local embeddings model)
+evals/.venv-local/

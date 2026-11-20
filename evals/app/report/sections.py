@@ -34,7 +34,8 @@ def header(ctx: ReportContext) -> List[str]:
              f"and {ctx.test.n} test mails (they are verified there)")
     models = ([f"Jev: `{cfg.jev_model}`"] if any(k.startswith("jev") for k in res) else []) \
         + ([f"LLM: `{cfg.llm_model}` ({cfg.llm_url})"] if "llm" in res else []) \
-        + ([f"History: `{cfg.embed_model}`, {config.K_NEIGHBORS} nearest neighbors"] if "history" in res else [])
+        + ([f"History: `{cfg.embed_model}`" + (" (computed on this computer, nothing sent)" if cfg.embed_local else "")
+            + f", {config.K_NEIGHBORS} nearest neighbors"] if "history" in res else [])
     L.append("- " + " · ".join(models))
     if ctx.args.history_only:
         L.append("- **Rules and history only** (`--history-only`): neither Jev nor the LLM was called")

@@ -1,0 +1,5 @@
+# Optional: only for `run --embed-local MODEL` (embeddings computed on this computer).
+# The evals themselves need nothing. Install in a separate environment:
+#   python3 -m venv .venv-local && .venv-local/bin/pip install -r requirements-local.txt
+#   .venv-local/bin/python -m app.main run --dataset … --history-only --embed-local <model>
+fastembed==0.9.1
