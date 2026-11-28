@@ -13,6 +13,10 @@ export const accountSchema = z.object({
   error: z.string().nullable(),
   last_sync: z.string().nullable(),
   mail_count: z.number(),
+  auth_server: z.string().nullable(),
+  auth_server_detected: z.string().nullable(),
+  auth_server_detected_mails: z.number(),
+  auth_server_mails: z.number(),
 });
 export type Account = z.infer<typeof accountSchema>;
 

@@ -8,7 +8,8 @@ import { SETTINGS_CONTENT } from "./content";
 
 const REFRESH_MS = 5000; // follows the initial import
 
-// Connected mailboxes: list refreshed periodically, and removal of a mailbox.
+// Connected mailboxes: list refreshed periodically, removal of a mailbox, and the
+// authentication server the user trusts for each one.
 export function useAccounts() {
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -41,5 +42,15 @@ export function useAccounts() {
     }
   }
 
-  return { accounts, error, load, remove };
+  // null takes the confirmation back
+  async function setAuthServer(account: Account, server: string | null) {
+    try {
+      await accountsApi.setAuthServer(account.id, server);
+      await load();
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  }
+
+  return { accounts, error, load, remove, setAuthServer };
 }

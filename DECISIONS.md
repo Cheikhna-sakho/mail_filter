@@ -134,11 +134,39 @@ Newest last.
 - **Only the topmost header is read**: each server writes its own above the others, so the first one is
   the user's own server's; the ones below travelled with the mail.
 - **Limits**:
-  - if the user's server writes no `Authentication-Results`, the topmost one may come from the sender.
-    The name of the server that wrote it is stored (`mails.auth_server`) so that the engine can require
-    the usual server of the mailbox; some servers give no name (Microsoft);
+  - if the user's server writes no `Authentication-Results`, the topmost one may come from the sender:
+    hence the trusted server below;
   - alignment is checked without the public suffix list: "the same domain or a parent of it";
   - an authenticated domain is not an honest one: `banque-fr.example` passes DMARC for itself. It is not
     in the table, so it gets no suggestion, but nothing here detects phishing;
   - contact rules do not check authentication: the user wrote them for their own correspondents.
-- **Checked by**: `backend/tests/test_extraction.py` (header signals). The engine side comes with the pipeline.
+- **Trusted server, confirmed by the user** (added 2026-11-28, same day, before the pipeline): the
+  name of the server that wrote the header is stored with each mail (`mails.auth_server`). The app shows,
+  in the settings of each mailbox, the name it finds most often, and the user confirms it or types
+  another one (`accounts.auth_server`, `PUT /accounts/{id}/auth-server`). The app never confirms by
+  itself: a guess taken silently would be one more thing nobody checked. Until a mailbox has a confirmed
+  server, the table of services does not apply to it; after, only to mails whose header carries that name.
+  - Limit: a header without a server name (some Microsoft headers) can never be trusted this way, so the
+    table stays off for such a mailbox. To revisit with the Outlook connector.
+  - Limit: the most frequent name is only a suggestion; if most mails of a mailbox were forged, it would
+    be wrong. The count is shown next to it so the user can judge.
+- **Checked by**: `backend/tests/test_extraction.py` (header signals), `backend/tests/test_api.py`
+  (`test_auth_server_is_detected_but_only_trusted_once_confirmed`). The engine side comes with the pipeline.
+
+## 10. One mail, several rows: the first one imported is the mail
+
+- **Decided**: 2026-11-28, when the sync stopped deleting mails on a re-import.
+- **Fact**: the same message can have several rows in `mails`: present in two mailboxes, copied in two
+  folders, or moved on the server (the app then imports it again from its new folder; the old row stays
+  if it carries a label or a line of the journal, see `sync/service.py`).
+- **Rule**: for the list and for the sorting engine, a mail is one Message-ID, and the row that counts is
+  the one with the smallest id (`unique_mail_ids` in `backend/app/mails/service.py`). It is the first
+  one imported, so the one the user's labels are on.
+- **Limits**:
+  - a mail without a Message-ID cannot be merged: moved during a re-import, it shows twice;
+  - the row shown keeps the folder and the mailbox of the first import, not where the mail is now;
+  - a re-import only matches mails inside one folder: a mail moved to another folder is a new row,
+    merged at display time, not at import time;
+  - two different mails with the same Message-ID (a broken sender) are shown as one.
+- **Checked by**: `backend/tests/test_api.py` (`test_a_mail_moved_during_a_reimport_is_shown_once`,
+  `test_date_view_two_mailboxes_without_duplicate`).

@@ -3,7 +3,7 @@
 from typing import Optional
 
 from fastapi import APIRouter, HTTPException, Query, Request
-from sqlalchemy import String, cast, func, literal, or_
+from sqlalchemy import func, or_
 from sqlmodel import select
 
 from app import config
@@ -11,6 +11,7 @@ from app.accounts.model import Account
 from app.database.database import session
 
 from .model import Mail
+from .service import unique_mail_ids
 from .type import MailOut, MailPage
 
 router = APIRouter(tags=["mails"])
@@ -22,11 +23,8 @@ def list_mails(request: Request, view: str = "date", q: Optional[str] = None,
     if view != "date":
         raise HTTPException(400, "Seule la vue par date est disponible pour l'instant.")
 
-    # The same mail present in several mailboxes (same Message-ID) is shown only once:
-    # the copy with the smallest id is kept.
-    key = func.coalesce(func.nullif(Mail.message_id, ""), literal("id:") + cast(Mail.id, String))
-    unique_ids = select(func.min(Mail.id)).group_by(key)
-    conditions = [Mail.id.in_(unique_ids)]
+    # The same mail imported several times (same Message-ID) is shown only once.
+    conditions = [Mail.id.in_(unique_mail_ids())]
     if q and q.strip():
         pattern = f"%{q.strip()}%"
         conditions.append(or_(Mail.subject.like(pattern), Mail.sender_name.like(pattern),

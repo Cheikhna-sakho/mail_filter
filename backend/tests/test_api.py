@@ -62,6 +62,40 @@ def test_account_already_connected(client, mailboxes):
     assert add(client, "imap.orange.fr", "moi@orange.fr").status_code == 409
 
 
+AUTH = "Authentication-Results"
+
+
+def test_auth_server_is_detected_but_only_trusted_once_confirmed(client, mailboxes):
+    """DECISIONS.md, 9: the app shows the server name it sees most often, the user confirms
+    it. Nothing is trusted before, and the app never confirms by itself."""
+    box = mailboxes["imap.orange.fr"]
+    for n in range(3):
+        box.add_mail("INBOX", make_mail(subject=f"m{n}", headers=[(AUTH, "mx.orange.fr; dmarc=pass")]))
+    box.add_mail("INBOX", make_mail(subject="autre", headers=[(AUTH, "mx.ailleurs.example; dmarc=pass")]))
+    box.add_mail("INBOX", make_mail(subject="sans nom", headers=[(AUTH, "spf=pass smtp.mailfrom=x.fr")]))
+    box.add_mail("INBOX", make_mail(subject="sans en-tête"))
+    account_id = add(client, "imap.orange.fr", "moi@orange.fr").json()["id"]
+    a = client.get("/accounts").json()[0]
+    assert a["auth_server"] is None
+    assert (a["auth_server_detected"], a["auth_server_detected_mails"], a["auth_server_mails"]) == ("mx.orange.fr", 3, 5)
+
+    r = client.put(f"/accounts/{account_id}/auth-server", json={"server": " MX.Orange.fr "})
+    assert r.status_code == 200 and r.json()["auth_server"] == "mx.orange.fr"
+    assert client.get("/accounts").json()[0]["auth_server"] == "mx.orange.fr"
+    client.post("/sync")                                             # a sync does not undo the choice
+    assert client.get("/accounts").json()[0]["auth_server"] == "mx.orange.fr"
+    assert client.put(f"/accounts/{account_id}/auth-server", json={"server": None}).json()["auth_server"] is None
+    assert client.put(f"/accounts/{account_id}/auth-server", json={"server": "a b"}).status_code == 400
+    assert client.put("/accounts/999/auth-server", json={"server": "x"}).status_code == 404
+
+
+def test_no_server_name_nothing_to_confirm(client, mailboxes):
+    mailboxes["imap.orange.fr"].add_mail("INBOX", make_mail(headers=[(AUTH, "spf=pass smtp.mailfrom=x.fr")]))
+    add(client, "imap.orange.fr", "moi@orange.fr")
+    a = client.get("/accounts").json()[0]
+    assert a["auth_server_detected"] is None and a["auth_server_mails"] == 1
+
+
 def test_date_view_two_mailboxes_without_duplicate(client, mailboxes):
     orange, free = mailboxes["imap.orange.fr"], mailboxes["imap.free.fr"]
     orange.add_mail("INBOX", make_mail(subject="ancien", message_id="<a@x>", when=days_ago(20)))
@@ -76,6 +110,47 @@ def test_date_view_two_mailboxes_without_duplicate(client, mailboxes):
     assert [m["subject"] for m in page["mails"]] == ["récent", "sans id 1", "sans id 2", "partagé", "ancien"]
     assert page["total"] == 5
     assert {m["account"] for m in page["mails"]} == {"moi@orange.fr", "moi@free.fr"}
+
+
+@pytest.mark.parametrize("labelled", [True, False])
+def test_a_mail_moved_during_a_reimport_is_shown_once(client, mailboxes, labelled):
+    """DECISIONS.md, 10: the server renumbers INBOX while the mail has been moved to another
+    folder. It comes back as a new row from that folder; the list still shows it once, and
+    it is the row that carries the label when there is one."""
+    from sqlmodel import select
+
+    from app.database.database import session
+    from app.labels.model import Label, MailLabel
+    from app.mails.model import Mail
+
+    box = mailboxes["imap.orange.fr"]
+    box.add_folder("Archives")
+    moved = make_mail(subject="déplacé", message_id="<deplace@x>", when=days_ago(2))
+    box.add_mail("INBOX", moved, when=days_ago(2))
+    box.add_mail("INBOX", make_mail(subject="reste", message_id="<reste@x>", when=days_ago(3)), when=days_ago(3))
+    add(client, "imap.orange.fr", "moi@orange.fr")
+    engine = client.app.state.engine
+    with session(engine) as s:
+        first_id = s.exec(select(Mail.id).where(Mail.subject == "déplacé")).one()
+        if labelled:
+            label = Label(type="topic", name="Banque")
+            s.add(label)
+            s.commit()
+            s.add(MailLabel(mail_id=first_id, label_id=label.id, source="user", status="validated", validated_by="user"))
+            s.commit()
+
+    del box.folders["INBOX"]["messages"][1]
+    box.add_mail("Archives", moved, when=days_ago(2))
+    box.change_uidvalidity("INBOX", 9)
+    client.post("/sync")
+
+    page = client.get("/mails").json()
+    assert [m["subject"] for m in page["mails"]] == ["déplacé", "reste"] and page["total"] == 2
+    with session(engine) as s:
+        rows = s.exec(select(Mail.id).where(Mail.message_id == "<deplace@x>")).all()
+    assert len(rows) == (2 if labelled else 1)                        # the labelled row is kept
+    if labelled:
+        assert page["mails"][0]["id"] == first_id == min(rows)        # and it is the one shown
 
 
 def test_search_and_pagination(client, mailboxes, monkeypatch):

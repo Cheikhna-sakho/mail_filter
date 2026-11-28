@@ -10,11 +10,11 @@ const styles = {
 
 // Settings screen: connected mailboxes and adding a mailbox.
 export default function Settings() {
-  const { accounts, error, load, remove } = useAccounts();
+  const { accounts, error, load, remove, setAuthServer } = useAccounts();
 
   return (
     <div className={styles.page}>
-      <AccountList accounts={accounts} error={error} onRemove={remove} />
+      <AccountList accounts={accounts} error={error} onRemove={remove} onAuthServer={setAuthServer} />
       <AccountForm onAdded={load} />
     </div>
   );

@@ -18,6 +18,19 @@ export const SETTINGS_CONTENT = {
     },
   },
 
+  authServer: {
+    title: "Serveur d'authentification",
+    help: "Les labels proposés d'après le domaine de l'expéditeur (banque, impôts…) ne s'appliquent que si ce serveur a vérifié le domaine. C'est le serveur de ton fournisseur de mail : tant que tu ne l'as pas confirmé, ces labels ne sont pas proposés pour cette boîte.",
+    confirmed: "{server} · confirmé",
+    detected: "Détecté : {server} ({count} mails sur {total}) · à confirmer",
+    noName: "Aucun nom de serveur trouvé dans les mails de cette boîte pour l'instant.",
+    notRead: "Pas encore lu : lance une synchro.",
+    confirm: "Confirmer",
+    change: "Changer",
+    remove: "Retirer la confirmation",
+    prompt: "Nom du serveur d'authentification de cette boîte (tel qu'il apparaît dans l'en-tête Authentication-Results) :",
+  },
+
   form: {
     title: "Ajouter une boîte (IMAP)",
     intro:

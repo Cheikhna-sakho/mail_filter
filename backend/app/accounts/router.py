@@ -11,15 +11,24 @@ from app.keychain import keychain
 from app.mails.model import Mail
 
 from .model import Account
-from .type import AccountOut, NewImapAccount
+from .service import detected_auth_servers
+from .type import AccountOut, AuthServerChoice, NewImapAccount
 
 router = APIRouter(tags=["accounts"])
 
 
-def _to_out(account: Account, mail_count: int) -> AccountOut:
+def _to_out(account: Account, mail_count: int, detected=None) -> AccountOut:
+    server, with_name, with_header = detected or (None, 0, 0)
     return AccountOut(id=account.id, type=account.type, address=account.address, name=account.name,
                       server=account.config.get("server"), status=account.status, error=account.error,
-                      last_sync=account.last_sync, mail_count=mail_count)
+                      last_sync=account.last_sync, mail_count=mail_count, auth_server=account.auth_server,
+                      auth_server_detected=server, auth_server_detected_mails=with_name,
+                      auth_server_mails=with_header)
+
+
+def _account_out(s, account: Account) -> AccountOut:
+    count = s.exec(select(func.count(Mail.id)).where(Mail.account_id == account.id)).one()
+    return _to_out(account, count, detected_auth_servers(s).get(account.id))
 
 
 @router.get("/accounts", response_model=list[AccountOut])
@@ -27,7 +36,8 @@ def list_accounts(request: Request):
     with session(request.app.state.engine) as s:
         accounts = s.exec(select(Account).order_by(Account.id)).all()
         counts = dict(s.exec(select(Mail.account_id, func.count(Mail.id)).group_by(Mail.account_id)).all())
-        return [_to_out(a, counts.get(a.id, 0)) for a in accounts]
+        detected = detected_auth_servers(s)
+        return [_to_out(a, counts.get(a.id, 0), detected.get(a.id)) for a in accounts]
 
 
 @router.post("/accounts/imap", response_model=AccountOut, status_code=201)
@@ -56,6 +66,23 @@ def add_imap_account(data: NewImapAccount, request: Request):
             raise HTTPException(500, str(e))
     service.start_in_background()  # first import right away
     return _to_out(account, 0)
+
+
+@router.put("/accounts/{account_id}/auth-server", response_model=AccountOut)
+def set_auth_server(account_id: int, choice: AuthServerChoice, request: Request):
+    """The user confirms (or changes, or takes back) the server whose authentication
+    results are trusted for this mailbox. Never set by the app on its own."""
+    server = (choice.server or "").strip().lower() or None
+    if server is not None and (len(server) > 255 or any(c.isspace() or c == ";" for c in server)):
+        raise HTTPException(400, "Nom de serveur invalide.")
+    with session(request.app.state.engine) as s:
+        account = s.get(Account, account_id)
+        if account is None:
+            raise HTTPException(404, "Boîte introuvable.")
+        account.auth_server = server
+        s.add(account)
+        s.commit()
+        return _account_out(s, account)
 
 
 @router.delete("/accounts/{account_id}", status_code=204)
