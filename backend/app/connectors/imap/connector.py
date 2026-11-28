@@ -16,7 +16,7 @@ from app import config
 from app.connectors.base import Connector
 from app.connectors.type import Batch, ConnectorError, RawMail
 
-from .client import ReadOnlyClient, create_imap_client
+from .client import SIGNAL_HEADERS_ITEM, ReadOnlyClient, create_imap_client
 
 logger = logging.getLogger("mailfilter.imap")
 
@@ -96,6 +96,37 @@ class ImapConnector(Connector):
             raise ConnectorError(f"Erreur du serveur IMAP pendant la lecture ({type(e).__name__}).")
         finally:
             self._close(client)
+
+    def signal_headers(self, provider_ids: list) -> dict:
+        by_folder = {}
+        for provider_id in provider_ids:
+            try:
+                folder, uidvalidity, uid = provider_id.rsplit(":", 2)
+                by_folder.setdefault(folder, []).append((int(uidvalidity), int(uid), provider_id))
+            except ValueError:
+                continue
+        found = {}
+        client = self._connect()
+        try:
+            importable = set(self._folders(client))
+            for folder, mails in by_folder.items():
+                if folder not in importable:
+                    continue
+                current = int(client.select_folder(folder).get(b"UIDVALIDITY", 0))
+                uids = {uid: provider_id for uidvalidity, uid, provider_id in mails if uidvalidity == current}
+                ordered = sorted(uids)
+                for n in range(0, len(ordered), config.FETCH_BATCH_SIZE):
+                    for uid, data in client.fetch(ordered[n:n + config.FETCH_BATCH_SIZE], [SIGNAL_HEADERS_ITEM]).items():
+                        # Servers do not all spell the answer key the same way
+                        header = next((v for k, v in data.items()
+                                       if isinstance(k, bytes) and k.upper().startswith(b"BODY[HEADER.FIELDS")), None)
+                        if uid in uids and header is not None:
+                            found[uids[uid]] = header
+        except IMAPClient.Error as e:
+            raise ConnectorError(f"Erreur du serveur IMAP pendant la lecture ({type(e).__name__}).")
+        finally:
+            self._close(client)
+        return found
 
     def _new_mails_in_folder(self, client, folder, cur, since) -> Iterator[Batch]:
         info = client.select_folder(folder)

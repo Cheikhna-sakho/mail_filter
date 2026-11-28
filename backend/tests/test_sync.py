@@ -196,6 +196,42 @@ def test_an_interrupted_reimport_resumes_without_duplicate(engine, mailbox, clie
     assert user_work(engine)[0][0][0] == second.id == next(m.id for m in after if m.subject == "deux")
 
 
+def test_signals_are_read_again_for_mails_imported_before(engine, mailbox, client_factory):
+    """A database of milestone 1: its mails have no header signals. The next sync reads
+    their signal headers on the server, once."""
+    mailbox.add_mail("INBOX", make_mail(subject="lettre", sender="info@banque.fr", message_id="<1@x>", headers=[
+        ("Authentication-Results", "mx.exemple.fr; dmarc=pass header.from=banque.fr"),
+        ("List-Unsubscribe", "<mailto:stop@banque.fr>")]))
+    mailbox.add_mail("INBOX", make_mail(subject="simple", message_id="<2@x>"))
+    mailbox.add_mail("INBOX", make_mail(subject="supprimé depuis", message_id="<3@x>"))
+    account_id = create_account(engine)
+    service = SyncService(engine, client_factory)
+    service.sync_account(account_id)
+    with session(engine) as s:                       # as if imported before the columns existed
+        for m in s.exec(select(Mail)).all():
+            m.list_unsubscribe = m.sender_auth = m.auth_server = None
+            s.add(m)
+        s.commit()
+    del mailbox.folders["INBOX"]["messages"][3]
+
+    assert service.sync_account(account_id) == 0
+    found = {m.subject: (m.list_unsubscribe, m.sender_auth, m.auth_server) for m in mails(engine)}
+    assert found == {"lettre": (True, "dmarc", "mx.exemple.fr"), "simple": (False, "none", ""),
+                     "supprimé depuis": (False, "none", "")}
+    assert mailbox.modifications == []
+    connections = mailbox.connections
+    service.sync_account(account_id)                 # nothing left to read: no second connection
+    assert mailbox.connections == connections + 1
+
+
+def test_new_mails_get_their_signals_at_import(engine, mailbox, client_factory):
+    mailbox.add_mail("INBOX", make_mail(headers=[("List-Unsubscribe", "<https://lettre.fr/stop>")]))
+    account_id = create_account(engine)
+    SyncService(engine, client_factory).sync_account(account_id)
+    assert mails(engine)[0].list_unsubscribe is True and mails(engine)[0].sender_auth == "none"
+    assert mailbox.connections == 1
+
+
 def test_one_account_error_does_not_stop_the_others(engine, mailbox, client_factory):
     mailbox.add_mail("INBOX", make_mail(subject="ok"))
     bad = create_account(engine, address="autre@exemple.fr", password="perime")

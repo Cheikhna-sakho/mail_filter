@@ -22,3 +22,8 @@ class Connector(ABC):
     @abstractmethod
     def new_mails(self, cursor: dict, since: date) -> Iterator[Batch]:
         """Mails that arrived since the cursor; without a cursor, those received since `since`."""
+
+    @abstractmethod
+    def signal_headers(self, provider_ids: list) -> dict:
+        """{provider_id: raw signal headers (mailtext.SIGNAL_HEADERS)} for mails already
+        imported. A mail that is no longer on the server is left out."""

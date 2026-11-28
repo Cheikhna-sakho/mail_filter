@@ -8,7 +8,11 @@ from imapclient import IMAPClient
 
 from app import config
 
-ALLOWED_FETCH_ITEMS = {"BODY.PEEK[]", "BODY.PEEK[HEADER]", "RFC822.SIZE", "INTERNALDATE", "UID", "FLAGS"}
+# The header signals alone (shared/mailtext, SIGNAL_HEADERS), for mails that are already imported.
+SIGNAL_HEADERS_ITEM = "BODY.PEEK[HEADER.FIELDS (FROM LIST-UNSUBSCRIBE AUTHENTICATION-RESULTS)]"
+
+ALLOWED_FETCH_ITEMS = {"BODY.PEEK[]", "BODY.PEEK[HEADER]", SIGNAL_HEADERS_ITEM,
+                       "RFC822.SIZE", "INTERNALDATE", "UID", "FLAGS"}
 
 
 class ReadOnlyError(Exception):

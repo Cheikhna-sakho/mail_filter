@@ -11,7 +11,21 @@ import keyring.errors
 import pytest
 from imapclient.exceptions import LoginError
 
-READ_ITEMS = {"BODY.PEEK[]", "BODY.PEEK[HEADER]", "RFC822.SIZE", "INTERNALDATE", "UID", "FLAGS"}
+# Written here on purpose, not imported from the app: the fake server has its own idea of
+# what a read is.
+SIGNAL_FIELDS = "BODY.PEEK[HEADER.FIELDS (FROM LIST-UNSUBSCRIBE AUTHENTICATION-RESULTS)]"
+READ_ITEMS = {"BODY.PEEK[]", "BODY.PEEK[HEADER]", SIGNAL_FIELDS, "RFC822.SIZE", "INTERNALDATE", "UID", "FLAGS"}
+
+
+def header_fields(content: bytes, names) -> bytes:
+    """The header lines of these fields (with their folded lines), as HEADER.FIELDS answers."""
+    kept, keep = [], False
+    for line in content.split(b"\n\n", 1)[0].split(b"\n"):
+        if not line[:1].isspace():
+            keep = line.split(b":", 1)[0].strip().upper() in names
+        if keep:
+            kept.append(line)
+    return b"\n".join(kept) + b"\n\n"
 
 
 # ---------------------------------------------------------------- safeguards
@@ -167,6 +181,9 @@ class FakeImapClient:
                     r[b"BODY[]"] = content
                 elif item in ("BODY.PEEK[HEADER]", "BODY[HEADER]"):
                     r[b"BODY[HEADER]"] = content.split(b"\n\n", 1)[0] + b"\n\n"
+                elif "HEADER.FIELDS" in item:
+                    names = item[item.index("(") + 1:item.index(")")]
+                    r[f"BODY[HEADER.FIELDS ({names})]".encode()] = header_fields(content, names.encode().split())
             response[u] = r
         return response
 

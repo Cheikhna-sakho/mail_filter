@@ -39,6 +39,22 @@ def test_full_sync_modifies_nothing(server):
     assert all(e.upper().startswith(("BODY.PEEK", "RFC822.SIZE", "INTERNALDATE")) for e in server.fetched_items)
 
 
+def test_reading_the_signal_headers_again_modifies_nothing(server):
+    """The headers of mails already imported are read with BODY.PEEK, in folders opened
+    read-only: nothing is marked as read."""
+    server.add_mail("INBOX", make_mail(subject="lettre", headers=[("List-Unsubscribe", "<mailto:stop@lettre.fr>")]))
+    c = ImapConnector("h", 993, "moi@exemple.fr", "secret", lambda h, p: FakeImapClient(server))
+    ids = [m.provider_id for batch in c.new_mails({}, import_start_date()) for m in batch.mails]
+    server.selections.clear(), server.fetched_items.clear()
+    headers = c.signal_headers(ids)
+    assert set(headers) == set(ids)
+    assert sum(b"List-Unsubscribe" in h for h in headers.values()) == 1
+    assert all(b"Subject" not in h for h in headers.values())          # these headers only
+    assert server.modifications == []
+    assert server.selections and all(readonly for _, readonly in server.selections)
+    assert server.fetched_items and all(e.upper().startswith("BODY.PEEK[HEADER.FIELDS") for e in server.fetched_items)
+
+
 @pytest.mark.parametrize("method", WRITE_METHODS)
 def test_write_methods_blocked(server, method):
     client = ReadOnlyClient(FakeImapClient(server))
@@ -47,7 +63,8 @@ def test_write_methods_blocked(server, method):
     assert server.modifications == []
 
 
-@pytest.mark.parametrize("item", ["BODY[]", "RFC822", "BODY[TEXT]", "BODY[HEADER]"])
+@pytest.mark.parametrize("item", ["BODY[]", "RFC822", "BODY[TEXT]", "BODY[HEADER]",
+                                  "BODY[HEADER.FIELDS (FROM LIST-UNSUBSCRIBE AUTHENTICATION-RESULTS)]"])
 def test_read_without_peek_blocked(server, item):
     client = ReadOnlyClient(FakeImapClient(server))
     client.select_folder("INBOX")

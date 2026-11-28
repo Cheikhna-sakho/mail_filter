@@ -5,7 +5,7 @@ Local mail sorting app: connects to mailboxes in read-only mode, shows every mai
 ## Where the project stands
 
 - **Done (milestone 1 of `spec.md`)**: IMAP mailboxes, initial and incremental sync, mails by date, search, settings screen.
-- **In progress (milestones 3 and 4)**: the tables (`labels`, `contact_rules`, `mail_labels`, `embeddings`, `decisions`) and the three steps of the sorting engine exist and are tested (`sorting/thread.py`, `rules.py`, `history.py`). **Nothing calls them yet**: no pipeline after a sync, no route, no screen, no embeddings provider.
+- **In progress (milestones 3 and 4)**: the tables (`labels`, `contact_rules`, `mail_labels`, `embeddings`, `decisions`) and the three steps of the sorting engine exist and are tested (`sorting/thread.py`, `rules.py`, `history.py`). **Nothing calls them yet**: no pipeline after a sync, no route, no screen, no embeddings provider. Step 1 of milestone 3 is in: the nine default labels and the table of known services (`labels/defaults.py`, `labels/service_domains.csv`: **a draft, not read until `config.DOMAIN_TABLE_REVIEWED`**), the header signals of each mail (`list_unsubscribe`, `sender_auth`, `auth_server`), and a sync that keeps a mail's row, labels and journal when its folder is imported again.
 - **Not built yet**: Gmail and Outlook connectors, the pipeline and the automatic mode, the label routes, the "À trier" screen, manual corrections, the reliability page. The backend calls no model and no API besides the mail servers.
 - **`evals/`**: the offline comparison of the sorting methods (rules, Jev, LLM, history), on two public mailboxes (Enron) whose reports are versioned. This is where every figure about sorting quality comes from.
 - **No figure without a source**: a number about sorting quality is only written (README, spec, comments) if a report committed under `evals/datasets/` gives it. `spec.md` ("What the evals show") quotes the two Enron reports; `DECISIONS.md` records the choices behind them and when they were made.
@@ -15,7 +15,7 @@ Local mail sorting app: connects to mailboxes in read-only mode, shows every mai
 - `backend/`: Python 3.11+, FastAPI, SQLite (`data/app.db`), IMAP connector.
 - `frontend/`: Next.js (App Router, TypeScript). Only talks to the backend on `http://localhost:8000`.
 - `shared/`: what the app and the evals must have in common. Standard library only, Python 3.8+. **The only implementation**: the backend and the evals both import it, so the evals measure what the app does. Never copy it into `backend/` or `evals/`.
-  - `mailtext/`: from a raw mail to the stored excerpt and to the text shown to a model.
+  - `mailtext/`: from a raw mail to the stored excerpt, to its header signals (List-Unsubscribe, sender authentication) and to the text shown to a model.
   - `mailsort/`: the vote of the nearest neighbors (`vote_shares`, `ranked_vote`), `K_NEIGHBORS`, `TOP_N`, the webmail list.
 - `evals/`: standalone, standard library only, run with `python3 -m app.main <command>` from `evals/`. See `evals/README.md`.
 
@@ -31,7 +31,7 @@ backend/app/
 ├── mails/             router.py, model.py, type.py, extraction.py (re-exports shared/mailtext)
 ├── sync/              router.py, service.py
 ├── connectors/        base.py (interface), type.py, imap/client.py (read-only wrapper), imap/connector.py
-├── labels/            model.py (labels, contact_rules, mail_labels), type.py (vocabulary, which validations vote)
+├── labels/            model.py (labels, contact_rules, mail_labels), type.py (vocabulary, which validations vote, which sources only propose), defaults.py + service_domains.csv (default labels, known services)
 ├── embeddings/        base.py (provider interface, none configured), model.py, store.py (vectors in SQLite)
 ├── sorting/           type.py (Suggestion), thread.py, rules.py, history.py, examples.py, model.py (decisions journal)
 └── keychain/          mailbox passwords (keyring)
@@ -40,7 +40,7 @@ backend/tests/         pytest, no network
 
 - A domain organises its files by role: `router.py` (routes), `service.py` (logic), `model.py` (SQLModel table), `type.py` (schemas, dataclasses, types).
 - Absolute imports between domains (`from app.mails.model import Mail`), relative imports inside a domain (`from .type import …`).
-- A new table is declared in `<domain>/model.py` and imported in `database/database.py`.
+- A new table is declared in `<domain>/model.py` and imported in `database/database.py`. A new column on an existing table is added to existing databases by `migrate()` (same file): it must be optional or have a constant default.
 
 ### Evals
 
@@ -104,6 +104,8 @@ frontend/src/
 - A threshold or a sorting parameter is set in a single configuration file, never hard-coded. A value shared by the app and the evals (excerpt length) is set in `shared/mailtext`.
 - **A threshold is chosen on the validation split and verified on the test split**, never read on the mails used to announce the result. Every rate comes with its count and its Wilson interval (`evaluation/metrics.py`).
 - The sorting engine follows the order of `spec.md` (thread → rules → history → to sort). Every step returns a `Suggestion` (`sorting/type.py`) with its `source`, `confidence` and `method_version`; rules only exist for contact labels.
+- **`domain_table` and `list_unsubscribe` only propose** (`PROPOSING_SOURCES`), and the table of services only applies to a sender domain the mail server authenticated (`DECISIONS.md` 8 and 9). Contact rules written by the user validate directly.
+- **A mail keeps its `id`**: labels, decisions and vectors point to it. Never delete and re-create mails of a folder; match them (`sync/service.py`, `same_mail_key`).
 - **Only examples vote**: labels validated by the user, a rule, the thread or an import. A label validated by the engine (`validated_by = auto`) never votes and is never copied along a thread (`sorting/examples.py`, `DECISIONS.md` 6).
 - Every user decision will be written to the `decisions` journal (append-only) with the prediction, the confidence and the method version at that time.
 - Work milestone by milestone: propose a short plan, implement it, make the tests pass, then summarise what works and what is left.

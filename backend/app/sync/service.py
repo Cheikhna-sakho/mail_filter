@@ -26,7 +26,7 @@ from app.database.database import session
 from app.embeddings.model import Embedding
 from app.keychain import keychain
 from app.labels.model import MailLabel
-from app.mails.extraction import extract
+from app.mails.extraction import extract, signals
 from app.mails.model import Mail
 from app.sorting.model import Decision
 
@@ -110,6 +110,7 @@ class SyncService:
                     s.commit()
                 # Every folder was read to its end: what still waits is no longer on the server.
                 self._close_reimport(s, account.id)
+                self._read_missing_signals(s, account.id, connector)
                 account.status, account.error = "ok", None
             except (ConnectorError, keychain.KeychainError) as e:
                 s.rollback()
@@ -156,6 +157,25 @@ class SyncService:
         s.commit()
         logger.info("Account %s: re-import closed, %d mails kept for their labels, %d removed",
                     account_id, len(kept), len(gone) - len(kept))
+
+    @staticmethod
+    def _read_missing_signals(s, account_id: int, connector: Connector) -> int:
+        """Mails imported before the header signals existed (`list_unsubscribe` is None): their
+        signal headers alone are read again on the server, read-only like everything else. A
+        mail that is no longer there gets the values of a mail without these headers, so it
+        is asked for once only."""
+        mails = s.exec(select(Mail).where(Mail.account_id == account_id, Mail.list_unsubscribe.is_(None))).all()
+        if not mails:
+            return 0
+        headers = connector.signal_headers([m.provider_id for m in mails])
+        for mail in mails:
+            for name, value in signals(headers.get(mail.provider_id, b"")).items():
+                setattr(mail, name, value)
+            s.add(mail)
+        s.commit()
+        logger.info("Account %s: header signals read for %d mails (%d no longer on the server)",
+                    account_id, len(mails), len(mails) - len(headers))
+        return len(mails)
 
     # ------------------------------------------------------------ all accounts
     def sync_all(self) -> dict:
