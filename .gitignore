@@ -2,10 +2,28 @@
 .env
 .env.*
 
-# Local data (SQLite database, imported mails)
+# Local data (SQLite database, imported mails, anything computed from them)
 data/
 backend/data/
 *.db
+*.db-wal
+*.db-shm
+*.db-journal
+*.sqlite
+*.sqlite3
+
+# Mail files, whatever put them here
+*.eml
+*.emlx
+*.mbox
+*.msg
+*.pst
+[Mm]aildir/
+
+# Caches and local settings
+.cache/
+*.cache
+.claude/settings.local.json
 
 # Python
 .venv/
