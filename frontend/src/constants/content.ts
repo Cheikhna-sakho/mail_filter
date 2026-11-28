@@ -11,6 +11,7 @@ export const SHARED_CONTENT = {
 
   nav: {
     mails: "Mails",
+    welcome: "Premiers pas",
     settings: "Réglages",
   },
 

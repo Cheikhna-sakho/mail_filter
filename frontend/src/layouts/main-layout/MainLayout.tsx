@@ -15,6 +15,9 @@ export default function MainLayout({ children }: { children: React.ReactNode }) 
           <Link href="/" className={styles.link}>
             {content.nav.mails}
           </Link>
+          <Link href="/welcome" className={styles.link}>
+            {content.nav.welcome}
+          </Link>
           <Link href="/settings" className={styles.link}>
             {content.nav.settings}
           </Link>

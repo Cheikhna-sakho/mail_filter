@@ -1,8 +1,8 @@
 "use client";
 
+import { useAccountForm } from "@/hooks/useAccountForm";
 import { KNOWN_SERVERS, SETTINGS_CONTENT } from "../../content";
 import styles from "./account-form.styles";
-import { useAccountForm } from "./useAccountForm";
 
 const content = SETTINGS_CONTENT.form;
 

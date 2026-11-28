@@ -5,12 +5,13 @@ Local mail sorting app: connects to mailboxes in read-only mode, shows every mai
 ## Where the project stands
 
 - **Done (milestone 1 of `spec.md`)**: IMAP mailboxes, initial and incremental sync, mails by date, search, settings screen.
-- **In progress (milestone 3, backend done: steps 1 to 3 of 7)**:
+- **In progress (milestone 3, steps 1 to 4 of 7: backend and welcome screen)**:
   - the pipeline runs after each sync (`sorting/service.py`): thread, contact rule, known service (`domain_table`), `List-Unsubscribe`. It writes `mail_labels` and one line of the `decisions` journal per decision, including suggestions held back (`withheld` + `reason`);
   - routes: `/labels`, `/labels/defaults`, `/contact-rules`, `/folders`, `/onboarding` (import of existing folders + default labels), `/to-sort`, `POST /mails/{id}/decision` (label / remove / ignore), `GET /decisions?mail_id=`; `/mails` returns the labels of each mail and filters by `label_id`;
   - the table of known services (`labels/service_domains.csv`) is **a draft, not read until `config.DOMAIN_TABLE_REVIEWED`**; `python -m app.labels.review` lists the sender domains really imported, to review it against;
-  - each mailbox has an authentication server the user confirms in the settings (the only screen that changed).
-  - **Left**: the screens (welcome, "À trier", views by contact and by topic: mock-ups in `docs/maquette/`), then docs and `spec.md`.
+  - each mailbox has an authentication server the user confirms in the settings;
+  - the welcome screen (`/welcome`, `templates/welcome/`): connect a mailbox, say for each existing folder whether it is a contact, a topic or ignored (ignored until the user chooses), tick the default labels; one `POST /onboarding`. The home page sends there while no label exists and the screen was neither done nor skipped (`localStorage`, `useFirstRun`).
+  - **Left**: the "À trier" screen, the views by contact and by topic (mock-ups in `docs/maquette/`), then docs and `spec.md`. No screen yet to rename a label or to manage contact rules.
 - **Milestone 4**: `sorting/history.py` and the vectors store are tested but the pipeline does not call them: no embeddings provider.
 - **Not built yet**: Gmail and Outlook connectors, the switch to automatic mode (a label's mode cannot be changed by a route), every screen of milestone 3, the reliability page. The backend calls no model and no API besides the mail servers.
 - **`evals/`**: the offline comparison of the sorting methods (rules, Jev, LLM, history), on two public mailboxes (Enron) whose reports are versioned. This is where every figure about sorting quality comes from.
@@ -75,6 +76,7 @@ frontend/src/
 ├── templates/     screens by domain: <Screen>.tsx, its hook, content.ts, components/<kebab-name>/<Component>.tsx
 ├── layouts/       shared page layout (main-layout)
 ├── api/           one <domain>.api.ts file per backend domain; zod schemas and their types in api/types/
+├── hooks/         hooks used by two screens or more (useAccountForm)
 ├── config/        axiosConfig.ts: the axios instance and its response interceptor (errors → French message)
 ├── constants/     global constants (API URL)
 └── utils/         pure functions (dates)

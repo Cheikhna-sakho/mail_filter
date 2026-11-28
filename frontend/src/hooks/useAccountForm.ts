@@ -7,6 +7,7 @@ import { newImapAccountSchema } from "@/api/types/Account";
 const EMPTY_FORM = { server: "", port: "993", address: "", password: "", name: "" };
 
 // Input state, validation and submission of the "add a mailbox (IMAP)" form.
+// Shared by the settings screen and the welcome screen.
 export function useAccountForm(onAdded: () => Promise<void> | void) {
   const [form, setForm] = useState(EMPTY_FORM);
   const [submitting, setSubmitting] = useState(false);

@@ -7,10 +7,12 @@ import MailSearch from "./components/mail-search/MailSearch";
 import SyncButton from "./components/sync-button/SyncButton";
 import { MAILS_CONTENT as content } from "./content";
 import styles from "./mails.styles";
+import { useFirstRun } from "./useFirstRun";
 import { useMails } from "./useMails";
 
 // Home screen: every mail, by date.
 export default function Mails() {
+  useFirstRun();
   const { data, noMailbox, error, search, searchMails, page, setPage, pageCount, load } = useMails();
 
   return (
