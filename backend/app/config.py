@@ -30,6 +30,10 @@ EXCLUDED_FOLDER_NAMES = {
     "outbox", "boîte d'envoi", "all mail", "tous les messages", "starred", "suivis", "important",
 }
 
+# Folders that are not a filing of the user's: never offered as a label on the welcome screen.
+# Compared in lowercase against the whole name.
+INBOX_FOLDER_NAMES = {"inbox", "boîte de réception", "boite de reception"}
+
 # --- Sorting engine
 # K_NEIGHBORS, TOP_N and the webmail list are set in shared/mailsort: same values in the evals.
 HISTORY_MIN_SIMILARITY = 0.0       # a neighbor below this similarity does not vote

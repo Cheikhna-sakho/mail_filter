@@ -10,7 +10,7 @@ maps a sender domain to one of these keys: it is data, versioned with the code
 import csv
 from functools import lru_cache
 from pathlib import Path
-from typing import Dict, Final, Optional
+from typing import Dict, Final, Optional, Tuple
 
 from mailsort import WEBMAILS
 
@@ -61,17 +61,23 @@ def service_domains() -> Dict[str, str]:
     return read_service_domains() if config.DOMAIN_TABLE_REVIEWED else {}
 
 
-def service_label_key(domain: str, table: Optional[Dict[str, str]] = None) -> Optional[str]:
-    """Key of the default label of a sender domain: the domain itself, otherwise its closest
-    parent in the table (mail.exemple.fr -> exemple.fr). None for an unknown domain or a
-    webmail."""
+def service_match(domain: str, table: Optional[Dict[str, str]] = None) -> Optional[Tuple[str, str]]:
+    """(line of the table, key of its default label) for a sender domain: the domain itself,
+    otherwise its closest parent in the table (mail.exemple.fr -> exemple.fr). None for an
+    unknown domain or a webmail."""
     table = service_domains() if table is None else table
     domain = domain.strip().lower()
     if domain in WEBMAILS:
         return None
     parts = domain.split(".")
     for n in range(len(parts) - 1):                 # never the bare top-level domain
-        key = table.get(".".join(parts[n:]))
-        if key is not None:
-            return key
+        line = ".".join(parts[n:])
+        if line in table:
+            return line, table[line]
     return None
+
+
+def service_label_key(domain: str, table: Optional[Dict[str, str]] = None) -> Optional[str]:
+    """Key of the default label of a sender domain (see `service_match`), or None."""
+    match = service_match(domain, table)
+    return match[1] if match else None

@@ -5,6 +5,8 @@ from typing import Optional
 
 from pydantic import BaseModel
 
+from app.labels.type import MailLabelOut
+
 
 class MailOut(BaseModel):
     id: int
@@ -16,6 +18,7 @@ class MailOut(BaseModel):
     subject: str
     excerpt: str
     source_folder: str
+    labels: list[MailLabelOut] = []     # proposed and validated labels of the mail
 
 
 class MailPage(BaseModel):

@@ -5,9 +5,14 @@ Local mail sorting app: connects to mailboxes in read-only mode, shows every mai
 ## Where the project stands
 
 - **Done (milestone 1 of `spec.md`)**: IMAP mailboxes, initial and incremental sync, mails by date, search, settings screen.
-- **In progress (milestone 3, steps 1 and 2 of 7 done)**: the pipeline runs after each sync (`sorting/service.py`): thread, contact rule, known service (`domain_table`), `List-Unsubscribe`. It writes `mail_labels` and one line of the `decisions` journal per decision, including suggestions held back (`withheld` + `reason`). The nine default labels and the table of known services exist (`labels/defaults.py`, `labels/service_domains.csv`: **a draft, not read until `config.DOMAIN_TABLE_REVIEWED`**; `python -m app.labels.review` lists the sender domains really imported, to review it against). Each mailbox has an authentication server the user confirms in the settings. **No route and no screen for labels yet**: labels and rules can only be created in the database, so on a real install the pipeline finds nothing to put.
+- **In progress (milestone 3, backend done: steps 1 to 3 of 7)**:
+  - the pipeline runs after each sync (`sorting/service.py`): thread, contact rule, known service (`domain_table`), `List-Unsubscribe`. It writes `mail_labels` and one line of the `decisions` journal per decision, including suggestions held back (`withheld` + `reason`);
+  - routes: `/labels`, `/labels/defaults`, `/contact-rules`, `/folders`, `/onboarding` (import of existing folders + default labels), `/to-sort`, `POST /mails/{id}/decision` (label / remove / ignore), `GET /decisions?mail_id=`; `/mails` returns the labels of each mail and filters by `label_id`;
+  - the table of known services (`labels/service_domains.csv`) is **a draft, not read until `config.DOMAIN_TABLE_REVIEWED`**; `python -m app.labels.review` lists the sender domains really imported, to review it against;
+  - each mailbox has an authentication server the user confirms in the settings (the only screen that changed).
+  - **Left**: the screens (welcome, "À trier", views by contact and by topic: mock-ups in `docs/maquette/`), then docs and `spec.md`.
 - **Milestone 4**: `sorting/history.py` and the vectors store are tested but the pipeline does not call them: no embeddings provider.
-- **Not built yet**: Gmail and Outlook connectors, the switch to automatic mode, the label routes, the "À trier" screen, manual corrections, the reliability page. The backend calls no model and no API besides the mail servers.
+- **Not built yet**: Gmail and Outlook connectors, the switch to automatic mode (a label's mode cannot be changed by a route), every screen of milestone 3, the reliability page. The backend calls no model and no API besides the mail servers.
 - **`evals/`**: the offline comparison of the sorting methods (rules, Jev, LLM, history), on two public mailboxes (Enron) whose reports are versioned. This is where every figure about sorting quality comes from.
 - **No figure without a source**: a number about sorting quality is only written (README, spec, comments) if a report committed under `evals/datasets/` gives it. `spec.md` ("What the evals show") quotes the two Enron reports; `DECISIONS.md` records the choices behind them and when they were made.
 
@@ -32,9 +37,9 @@ backend/app/
 ├── mails/             router.py, service.py (one mail per Message-ID), model.py, type.py, extraction.py (re-exports shared/mailtext)
 ├── sync/              router.py, service.py
 ├── connectors/        base.py (interface), type.py, imap/client.py (read-only wrapper), imap/connector.py
-├── labels/            model.py (labels, contact_rules, mail_labels), type.py (vocabulary, which validations vote, which sources only propose), defaults.py + service_domains.csv (default labels, known services)
+├── labels/            router.py, service.py (labels, rules, import of folders), model.py (labels, contact_rules, mail_labels), type.py (vocabulary, which validations vote, which sources only propose, schemas), defaults.py + service_domains.csv (default labels, known services), review.py (sender domains report)
 ├── embeddings/        base.py (provider interface, none configured), model.py, store.py (vectors in SQLite)
-├── sorting/           service.py (the pipeline), type.py (Suggestion, Withheld, actions), thread.py, rules.py, domains.py, newsletter.py, history.py, examples.py, model.py (decisions journal)
+├── sorting/           router.py, service.py (the pipeline), corrections.py (the user's decisions), type.py (Suggestion, Withheld, actions), thread.py, rules.py, domains.py, newsletter.py, history.py, examples.py, model.py (decisions journal)
 └── keychain/          mailbox passwords (keyring)
 backend/tests/         pytest, no network
 ```
@@ -108,6 +113,7 @@ frontend/src/
 - **`domain_table` and `list_unsubscribe` only propose** (`PROPOSING_SOURCES`), and the table of services only applies to a sender domain the mail server authenticated (`DECISIONS.md` 8 and 9). Contact rules written by the user validate directly.
 - **A mail keeps its `id`**: labels, decisions and vectors point to it. Never delete and re-create mails of a folder; match them (`sync/service.py`, `same_mail_key`).
 - **Only examples vote**: labels validated by the user, a rule, the thread or an import. A label validated by the engine (`validated_by = auto`) never votes and is never copied along a thread (`sorting/examples.py`, `DECISIONS.md` 6).
-- Every user decision will be written to the `decisions` journal (append-only) with the prediction, the confidence and the method version at that time.
+- Every decision, of the engine and of the user, is a line of the `decisions` journal (append-only) with the prediction, the confidence and the method version at that time (`sorting/type.py`, `Action`). Importing a folder is not a prediction: no line.
+- Only the history has a confidence score to show; the other sources apply or not, the API gives their reason (`MailLabelOut.detail`) and no score.
 - Work milestone by milestone: propose a short plan, implement it, make the tests pass, then summarise what works and what is left.
 - Ask before adding a dependency that is not listed in `spec.md`. The evals stay installable with nothing; a local model would be an optional, separate dependency.

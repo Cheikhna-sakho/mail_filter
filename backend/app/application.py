@@ -13,7 +13,9 @@ from app import config
 from app.accounts.router import router as accounts_router
 from app.connectors.imap.client import create_imap_client
 from app.database.database import create_db_engine
+from app.labels.router import router as labels_router
 from app.mails.router import router as mails_router
+from app.sorting.router import router as sorting_router
 from app.sync.router import router as sync_router
 from app.sync.service import SyncService, sync_loop
 
@@ -38,6 +40,6 @@ def create_app(db_path: Path = config.DB_PATH, imap_client_factory: Callable = c
     app.state.engine = engine
     app.state.sync_service = service
     app.add_middleware(CORSMiddleware, allow_origins=config.CORS_ORIGINS, allow_methods=["*"], allow_headers=["*"])
-    for router in (accounts_router, mails_router, sync_router):
+    for router in (accounts_router, mails_router, sync_router, labels_router, sorting_router):
         app.include_router(router)
     return app

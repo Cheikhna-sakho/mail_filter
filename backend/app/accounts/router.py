@@ -7,7 +7,9 @@ from sqlmodel import delete, select
 from app.connectors.imap.connector import ImapConnector
 from app.connectors.type import ConnectorError
 from app.database.database import session
+from app.embeddings.model import Embedding
 from app.keychain import keychain
+from app.labels.model import MailLabel
 from app.mails.model import Mail
 from app.sorting.service import sort_mails
 
@@ -94,6 +96,10 @@ def remove_account(account_id: int, request: Request):
         account = s.get(Account, account_id)
         if account is None:
             raise HTTPException(404, "Boîte introuvable.")
+        # What was put on its mails goes with them; the journal is append-only and stays.
+        mail_ids = select(Mail.id).where(Mail.account_id == account_id)
+        s.exec(delete(MailLabel).where(MailLabel.mail_id.in_(mail_ids)))
+        s.exec(delete(Embedding).where(Embedding.mail_id.in_(mail_ids)))
         s.exec(delete(Mail).where(Mail.account_id == account_id))
         s.delete(account)
         s.commit()
