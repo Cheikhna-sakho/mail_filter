@@ -23,6 +23,9 @@ class Label(SQLModel, table=True):
     type: str                                   # contact / topic
     name: str
     mode: str = "suggestion"                    # suggestion / auto
+    # Key of the default label it was created from (labels/defaults.py), None otherwise.
+    # The table of known services points to this key, so renaming the label keeps the link.
+    default_key: Optional[str] = Field(default=None, index=True)
     created_at: datetime = Field(default_factory=now)
 
 
@@ -45,7 +48,7 @@ class MailLabel(SQLModel, table=True):
     id: Optional[int] = Field(default=None, primary_key=True)
     mail_id: int = Field(foreign_key="mails.id", index=True)
     label_id: int = Field(foreign_key="labels.id", index=True)
-    source: str                                 # thread / rule / history / user / import
+    source: str                                 # see labels/type.py `Source`
     confidence: float = 1.0
     rank: int = 1                               # 1 = first suggestion of its source for this mail
     status: str = "proposed"                    # proposed / validated / rejected

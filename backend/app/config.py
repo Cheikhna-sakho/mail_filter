@@ -38,6 +38,12 @@ EMBED_BATCH_SIZE = 32              # texts sent to the embeddings model per requ
 THREAD_VERSION = "thread-1"
 RULES_VERSION = "rules-1"
 HISTORY_VERSION = "history-1"
+# Version of labels/service_domains.csv: bump it whenever a line of the file changes.
+DOMAINS_VERSION = "domains-1"
+# The table is a first draft written from memory: it is not used until the user has read it.
+# Set to True once labels/service_domains.csv has been reviewed.
+DOMAIN_TABLE_REVIEWED = False
+NEWSLETTER_VERSION = "list-unsubscribe-1"
 
 # --- API
 PAGE_SIZE = 50

@@ -62,8 +62,12 @@ def days_ago(days: int) -> datetime:
 
 def make_mail(subject="Bonjour", sender="Alice Martin <alice@exemple.fr>", to="moi@exemple.fr",
               body="Corps du mail.", when=None, message_id=None, html=None, attachment=None,
-              in_reply_to=None) -> bytes:
+              in_reply_to=None, headers=None) -> bytes:
+    """`headers`: extra headers as (name, value) pairs, written first, in this order (the
+    place a receiving server writes its own)."""
     msg = EmailMessage()
+    for name, value in headers or ():
+        msg[name] = value
     msg["From"] = sender
     msg["To"] = to
     msg["Subject"] = subject

@@ -103,3 +103,75 @@ def test_the_app_uses_the_shared_extraction():
     assert extraction.extract is mailtext.extract
     assert extraction.message_text is mailtext.message_text
     assert config.EXCERPT_LENGTH == mailtext.EXCERPT_LENGTH
+
+
+# ---------------------------------------------------------------- header signals
+
+GMAIL_PASS = ("mx.google.com; dkim=pass header.i=@banque.fr header.s=s1 header.b=AbCd; "
+              "spf=pass (google.com: domain of bounce@banque.fr designates 1.2.3.4 as permitted sender) "
+              "smtp.mailfrom=bounce@banque.fr; dmarc=pass (p=REJECT sp=REJECT dis=NONE) header.from=banque.fr")
+
+
+def signals_of(sender="Banque <info@banque.fr>", **headers):
+    return extract(make_mail(sender=sender, headers=[(k.replace("_", "-"), v) for k, v in headers.items()]))
+
+
+def test_no_signal_headers():
+    e = extract(make_mail())
+    assert (e["list_unsubscribe"], e["sender_auth"], e["auth_server"]) == (False, "none", "")
+
+
+def test_list_unsubscribe_header():
+    assert signals_of(List_Unsubscribe="<mailto:stop@lettre.fr>, <https://lettre.fr/stop>")["list_unsubscribe"] is True
+
+
+def test_dmarc_pass():
+    e = signals_of(Authentication_Results=GMAIL_PASS)
+    assert (e["sender_auth"], e["auth_server"]) == ("dmarc", "mx.google.com")
+
+
+def test_dkim_pass_on_the_sender_domain_without_dmarc():
+    e = signals_of(sender="info@lettres.banque.fr",
+                   Authentication_Results="mx.exemple.fr; dkim=pass header.d=banque.fr; dmarc=none")
+    assert e["sender_auth"] == "dkim"
+
+
+def test_dkim_pass_on_another_domain_is_not_enough():
+    """What a spoofed mail looks like: correctly signed, by the sender's own domain."""
+    e = signals_of(Authentication_Results="mx.exemple.fr; dkim=pass header.d=escroc.example; "
+                                          "spf=pass smtp.mailfrom=escroc.example; dmarc=fail header.from=banque.fr")
+    assert e["sender_auth"] == "fail"
+
+
+def test_spf_alone_is_not_enough():
+    assert signals_of(Authentication_Results="mx.exemple.fr; spf=pass smtp.mailfrom=banque.fr")["sender_auth"] == "fail"
+
+
+def test_sibling_subdomains_are_not_aligned():
+    e = signals_of(sender="info@a.banque.fr", Authentication_Results="mx.exemple.fr; dkim=pass header.d=b.banque.fr")
+    assert e["sender_auth"] == "fail"
+
+
+def test_only_the_topmost_authentication_results_counts():
+    """A header that travelled with the mail may have been written by the sender: only the
+    one the last server put on top is read."""
+    raw = make_mail(sender="info@banque.fr", headers=[
+        ("Authentication-Results", "mx.exemple.fr; dmarc=fail header.from=banque.fr"),
+        ("Authentication-Results", "mx.exemple.fr; dmarc=pass header.from=banque.fr")])
+    assert extract(raw)["sender_auth"] == "fail"
+
+
+def test_microsoft_header_without_server_name():
+    e = signals_of(Authentication_Results="spf=pass (sender IP is 1.2.3.4) smtp.mailfrom=banque.fr; "
+                                          "dkim=pass (signature was verified) header.d=banque.fr;"
+                                          "dmarc=pass action=none header.from=banque.fr;compauth=pass reason=100")
+    assert (e["sender_auth"], e["auth_server"]) == ("dmarc", "")
+
+
+def test_signals_from_the_signal_headers_alone():
+    """What the sync reads again for a mail imported before these fields existed."""
+    import mailtext
+    header = (b"From: Banque <info@banque.fr>\r\nList-Unsubscribe: <mailto:x@banque.fr>\r\n"
+              b"Authentication-Results: mx.exemple.fr;\r\n dmarc=pass header.from=banque.fr\r\n\r\n")
+    assert mailtext.signals(header) == {"list_unsubscribe": True, "sender_auth": "dmarc",
+                                        "auth_server": "mx.exemple.fr"}

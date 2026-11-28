@@ -1,0 +1,126 @@
+# Known services: sender domain -> default label (keys of labels/defaults.py).
+#
+# STATUS: DRAFT, NOT USED. Written from memory, not checked against real mails. The app
+# ignores this file until config.DOMAIN_TABLE_REVIEWED is True.
+#
+# How it is read:
+#   - a line also covers the subdomains of its domain (amazon.fr covers mail.amazon.fr);
+#   - the table only PROPOSES a label, and only for a mail whose sender domain was
+#     authenticated by the mail server (dmarc or dkim);
+#   - a consumer webmail (orange.fr, free.fr, sfr.fr, gmail.com...) cannot be listed: the
+#     telecom operators that are also webmails are left out for that reason;
+#   - no domain is listed for "invoices" (an invoice can come from anyone) nor for
+#     "newsletters" (the List-Unsubscribe header decides).
+#
+# What to check when reviewing: the domain a service really sends FROM is often not its
+# website (a separate sending domain, another TLD). Delete a line when in doubt, and bump
+# config.DOMAINS_VERSION after any change.
+domain,label_key,service
+# --- bank
+bnpparibas.com,bank,BNP Paribas
+bnpparibas.net,bank,BNP Paribas
+societegenerale.fr,bank,Société Générale
+credit-agricole.fr,bank,Crédit Agricole
+labanquepostale.fr,bank,La Banque Postale
+caisse-epargne.fr,bank,Caisse d'Épargne
+banquepopulaire.fr,bank,Banque Populaire
+creditmutuel.fr,bank,Crédit Mutuel
+cic.fr,bank,CIC
+lcl.fr,bank,LCL
+boursorama.fr,bank,Boursorama
+boursobank.com,bank,BoursoBank
+fortuneo.fr,bank,Fortuneo
+hellobank.fr,bank,Hello bank!
+n26.com,bank,N26
+revolut.com,bank,Revolut
+paypal.fr,bank,PayPal
+paypal.com,bank,PayPal
+qonto.com,bank,Qonto
+wise.com,bank,Wise
+# --- taxes_admin
+impots.gouv.fr,taxes_admin,Impôts
+dgfip.finances.gouv.fr,taxes_admin,Finances publiques
+service-public.fr,taxes_admin,Service-Public
+ants.gouv.fr,taxes_admin,Titres sécurisés (ANTS)
+antai.gouv.fr,taxes_admin,Amendes (ANTAI)
+caf.fr,taxes_admin,CAF
+urssaf.fr,taxes_admin,Urssaf
+francetravail.fr,taxes_admin,France Travail
+pole-emploi.fr,taxes_admin,Pôle emploi
+lassuranceretraite.fr,taxes_admin,Assurance retraite
+info-retraite.fr,taxes_admin,Info Retraite
+# --- health
+ameli.fr,health,Assurance Maladie
+assurance-maladie.fr,health,Assurance Maladie
+doctolib.fr,health,Doctolib
+monespacesante.fr,health,Mon espace santé
+mgen.fr,health,MGEN
+harmonie-mutuelle.fr,health,Harmonie Mutuelle
+alan.com,health,Alan
+qare.fr,health,Qare
+maiia.com,health,Maiia
+# --- orders_deliveries
+amazon.fr,orders_deliveries,Amazon
+amazon.com,orders_deliveries,Amazon
+cdiscount.com,orders_deliveries,Cdiscount
+fnac.com,orders_deliveries,Fnac
+darty.com,orders_deliveries,Darty
+boulanger.com,orders_deliveries,Boulanger
+leboncoin.fr,orders_deliveries,Leboncoin
+vinted.fr,orders_deliveries,Vinted
+zalando.fr,orders_deliveries,Zalando
+backmarket.fr,orders_deliveries,Back Market
+ikea.com,orders_deliveries,IKEA
+leroymerlin.fr,orders_deliveries,Leroy Merlin
+decathlon.fr,orders_deliveries,Decathlon
+aliexpress.com,orders_deliveries,AliExpress
+ebay.fr,orders_deliveries,eBay
+laposte.fr,orders_deliveries,La Poste
+colissimo.fr,orders_deliveries,Colissimo
+chronopost.fr,orders_deliveries,Chronopost
+mondialrelay.fr,orders_deliveries,Mondial Relay
+dhl.com,orders_deliveries,DHL
+ups.com,orders_deliveries,UPS
+dpd.fr,orders_deliveries,DPD
+# --- travel
+sncf-connect.com,travel,SNCF Connect
+sncf.com,travel,SNCF
+ouigo.com,travel,OUIGO
+trainline.com,travel,Trainline
+airfrance.fr,travel,Air France
+easyjet.com,travel,easyJet
+ryanair.com,travel,Ryanair
+transavia.com,travel,Transavia
+booking.com,travel,Booking.com
+airbnb.com,travel,Airbnb
+airbnb.fr,travel,Airbnb
+blablacar.fr,travel,BlaBlaCar
+flixbus.fr,travel,FlixBus
+ratp.fr,travel,RATP
+# --- subscriptions
+netflix.com,subscriptions,Netflix
+spotify.com,subscriptions,Spotify
+deezer.com,subscriptions,Deezer
+disneyplus.com,subscriptions,Disney+
+canalplus.com,subscriptions,Canal+
+bouyguestelecom.fr,subscriptions,Bouygues Telecom
+sosh.fr,subscriptions,Sosh
+edf.fr,subscriptions,EDF
+engie.fr,subscriptions,Engie
+totalenergies.fr,subscriptions,TotalEnergies
+dropbox.com,subscriptions,Dropbox
+adobe.com,subscriptions,Adobe
+# --- social
+facebookmail.com,social,Facebook
+linkedin.com,social,LinkedIn
+instagram.com,social,Instagram
+x.com,social,X
+twitter.com,social,X (Twitter)
+tiktok.com,social,TikTok
+snapchat.com,social,Snapchat
+pinterest.com,social,Pinterest
+discord.com,social,Discord
+redditmail.com,social,Reddit
+twitch.tv,social,Twitch
+strava.com,social,Strava
+meetup.com,social,Meetup

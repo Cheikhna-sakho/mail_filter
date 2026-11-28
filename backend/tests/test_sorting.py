@@ -260,6 +260,19 @@ def test_user_rule_thread_and_import_validations_vote(db, validated_by):
     assert history_suggestion(db.s, db.mail(A), "topic", MODEL).best.label_id == label.id
 
 
+def test_imported_folders_are_examples(db):
+    """The folders imported on the welcome screen are the user's own filings: they vote in
+    the history and are copied along a thread, like a label validated by hand."""
+    label = db.label("Banque")
+    parent = db.mail(A, message_id="<releve@banque.fr>")
+    db.s.add(MailLabel(mail_id=parent.id, label_id=label.id, source="import", status="validated",
+                       validated_by="import"))
+    db.s.commit()
+    reply = db.mail(A, in_reply_to="<releve@banque.fr>")
+    assert history_suggestion(db.s, reply, "topic", MODEL).best.label_id == label.id
+    assert [c.label_id for c in thread_suggestions(db.s, reply)[0].candidates] == [label.id]
+
+
 def test_proposed_and_rejected_labels_do_not_vote(db):
     label = db.label("Banque")
     for status in ("proposed", "rejected"):

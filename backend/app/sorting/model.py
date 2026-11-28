@@ -25,14 +25,15 @@ class Decision(SQLModel, table=True):
     predicted_label_id: Optional[int] = Field(default=None, foreign_key="labels.id", index=True)
     # [{"label_id": int, "confidence": float}], best first: what the "to sort" screen showed
     suggestions: list = Field(default_factory=list, sa_column=Column(JSON))
-    source: Optional[str] = None                          # thread / rule / history; None: no suggestion
+    source: Optional[str] = None                          # labels/type.py `Source`; None: no suggestion
     confidence: Optional[float] = None
     method_version: str = ""
     label_mode: Optional[str] = None                      # mode of the predicted label at that time
     threshold: Optional[float] = None                     # automatic filing threshold at that time
     # --- what happened
-    # auto_filed: validated by the engine · accepted: the user kept the prediction ·
-    # corrected: the user chose another label · rejected: wrong, no other label · ignored
+    # What the engine did: proposed (shown in "to sort") · auto_filed (validated by the engine).
+    # What the user did: accepted (kept the prediction) · corrected (chose another label) ·
+    # rejected (wrong, no other label) · ignored. See sorting/type.py `Action`.
     action: str
     chosen_label_id: Optional[int] = Field(default=None, foreign_key="labels.id")
     sampled_for_review: bool = False                      # automatic filing drawn for the "to check" sample

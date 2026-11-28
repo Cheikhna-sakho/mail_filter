@@ -27,3 +27,8 @@ class Mail(SQLModel, table=True):
     subject: str = ""
     excerpt: str = ""
     source_folder: str = ""
+    # --- Header signals (shared/mailtext `signals`). None: imported before these columns
+    # existed and not read again yet (sync/service.py reads these headers alone, read-only).
+    list_unsubscribe: Optional[bool] = None              # the mail has a List-Unsubscribe header
+    sender_auth: Optional[str] = None                    # dmarc / dkim / fail / none (mailtext.AUTH_*)
+    auth_server: Optional[str] = None                    # authserv-id of the header that says so

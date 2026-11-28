@@ -97,3 +97,48 @@ Newest last.
   suggestion and for the first 3.
 - **Limit**: both mailboxes are in English. "Multilingual" is what the models claim, not something
   these reports check.
+
+## 8. Known services and List-Unsubscribe: two sources that only propose
+
+- **Decided**: 2026-11-28, before the pipeline of the app was written. No result exists for either source.
+- **What they are**: a table of sender domains of known services (`backend/app/labels/service_domains.csv`,
+  versioned by `config.DOMAINS_VERSION`) pointing to the default labels of the welcome screen, and the
+  `List-Unsubscribe` header as the sign of a newsletter. Sources `domain_table` and `list_unsubscribe`.
+- **Departure from the rule "a sender rule never decides a topic label"**: the table does decide a topic
+  label from the sender. It is kept apart from `contact_rules` for that reason, and it is a hand-written
+  list of services, not rules learned from the folders (the kind measured in the evals, right 55.6% of
+  the time on K, `spec.md`).
+- **Rule**: both sources only propose (`PROPOSING_SOURCES` in `backend/app/labels/type.py`): the label
+  shows up in "À trier". The engine validates it on its own only for a label in `auto` mode, and then with
+  `validated_by = auto`, which does not vote (decision 6). A contact rule written by the user still
+  validates directly. So a label of these sources becomes an example only once the user validated it.
+- **Why**: nothing measures them. A source that files on its own and feeds the history before anyone
+  checked it is what decision 6 forbids.
+- **The table is a draft**: written from memory, not checked against real mails. The app does not read
+  it until `config.DOMAIN_TABLE_REVIEWED` is set, after the user read the file.
+- **Not measured, and not measurable here**: the two Enron mailboxes (2001, English, internal mail) have
+  none of these services and no `List-Unsubscribe`. The first figures will come from the `decisions`
+  journal of the app, per source.
+- **Checked by**: `backend/tests/test_labels.py`.
+
+## 9. The table of services needs an authenticated sender
+
+- **Decided**: 2026-11-28, with decision 8.
+- **Problem**: the `From` header is whatever the sender wrote. A phishing mail in the name of a bank would
+  get the suggestion "Banque" from the table, which would make it look more legitimate.
+- **Rule**: the table only applies when the mail server authenticated the sender's domain: `dmarc=pass`,
+  or `dkim=pass` with a signing domain that is the sender's or a parent of it, in the
+  `Authentication-Results` header (`sender_authentication` in `shared/mailtext`; stored in
+  `mails.sender_auth`). `spf=pass` alone does not count: it is about the envelope, not the `From` the user
+  reads. Otherwise the source proposes nothing and the journal says why.
+- **Only the topmost header is read**: each server writes its own above the others, so the first one is
+  the user's own server's; the ones below travelled with the mail.
+- **Limits**:
+  - if the user's server writes no `Authentication-Results`, the topmost one may come from the sender.
+    The name of the server that wrote it is stored (`mails.auth_server`) so that the engine can require
+    the usual server of the mailbox; some servers give no name (Microsoft);
+  - alignment is checked without the public suffix list: "the same domain or a parent of it";
+  - an authenticated domain is not an honest one: `banque-fr.example` passes DMARC for itself. It is not
+    in the table, so it gets no suggestion, but nothing here detects phishing;
+  - contact rules do not check authentication: the user wrote them for their own correspondents.
+- **Checked by**: `backend/tests/test_extraction.py` (header signals). The engine side comes with the pipeline.
