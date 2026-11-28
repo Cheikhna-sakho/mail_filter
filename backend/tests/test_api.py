@@ -190,3 +190,30 @@ def test_sync_button(client, mailboxes):
     assert status["running"] is False and status["new_mails"] == 1
     assert client.get("/mails").json()["mails"][0]["subject"] == "tout neuf"
     assert b.modifications == []
+
+
+def test_confirming_the_server_sorts_the_mails_it_was_holding_back(client, mailboxes, monkeypatch):
+    """Until the server is confirmed the table of services proposes nothing for the
+    mailbox; confirming it looks at the mails again."""
+    from sqlmodel import select
+
+    from app.database.database import session
+    from app.labels import defaults
+    from app.labels.model import Label, MailLabel
+    from app.sorting.model import Decision
+
+    monkeypatch.setattr(defaults, "service_domains", lambda: {"banque.fr": "bank"})
+    engine = client.app.state.engine
+    with session(engine) as s:
+        s.add(Label(type="topic", name="Banque", default_key="bank"))
+        s.commit()
+    mailboxes["imap.orange.fr"].add_mail("INBOX", make_mail(sender="info@banque.fr",
+                                                            headers=[(AUTH, "mx.orange.fr; dmarc=pass")]))
+    account_id = add(client, "imap.orange.fr", "moi@orange.fr").json()["id"]
+    with session(engine) as s:
+        assert s.exec(select(MailLabel)).all() == []
+        assert [d.reason for d in s.exec(select(Decision)).all()] == ["auth_server_not_confirmed"]
+    client.put(f"/accounts/{account_id}/auth-server", json={"server": "mx.orange.fr"})
+    with session(engine) as s:
+        assert [(m.source, m.status) for m in s.exec(select(MailLabel)).all()] == [("domain_table", "proposed")]
+        assert [d.action for d in s.exec(select(Decision).order_by(Decision.id)).all()] == ["withheld", "proposed"]

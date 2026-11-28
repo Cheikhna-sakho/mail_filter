@@ -119,7 +119,9 @@ Newest last.
 - **Not measured, and not measurable here**: the two Enron mailboxes (2001, English, internal mail) have
   none of these services and no `List-Unsubscribe`. The first figures will come from the `decisions`
   journal of the app, per source.
-- **Checked by**: `backend/tests/test_labels.py`.
+- **Checked by**: `backend/tests/test_labels.py`, `backend/tests/test_pipeline.py`
+  (`test_a_known_service_is_proposed_not_filed`, `test_a_newsletter_is_proposed`,
+  `test_a_label_in_auto_mode_is_filed_but_is_not_an_example`).
 
 ## 9. The table of services needs an authenticated sender
 
@@ -151,7 +153,11 @@ Newest last.
   - Limit: the most frequent name is only a suggestion; if most mails of a mailbox were forged, it would
     be wrong. The count is shown next to it so the user can judge.
 - **Checked by**: `backend/tests/test_extraction.py` (header signals), `backend/tests/test_api.py`
-  (`test_auth_server_is_detected_but_only_trusted_once_confirmed`). The engine side comes with the pipeline.
+  (`test_auth_server_is_detected_but_only_trusted_once_confirmed`), `backend/tests/test_pipeline.py`
+  (`test_a_spoofed_sender_gets_no_suggestion_and_the_journal_says_why`,
+  `test_the_table_waits_for_a_confirmed_server`, `test_a_header_from_another_server_is_not_trusted`).
+- **In the journal**: a suggestion held back is a line with `action = withheld` and its `reason`
+  (`sender_not_authenticated`, `auth_server_not_confirmed`, `auth_server_mismatch`).
 
 ## 10. One mail, several rows: the first one imported is the mail
 

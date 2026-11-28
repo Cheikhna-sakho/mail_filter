@@ -30,6 +30,8 @@ class Mail(SQLModel, table=True):
     # True while its folder is being imported again (the server renumbered it) and this mail
     # has not been found again yet: see sync/service.py.
     reimport_pending: bool = False
+    # When the sorting engine last looked at this mail; None: not yet (sorting/service.py).
+    sorted_at: Optional[datetime] = None
     # --- Header signals (shared/mailtext `signals`). None: imported before these columns
     # existed and not read again yet (sync/service.py reads these headers alone, read-only).
     list_unsubscribe: Optional[bool] = None              # the mail has a List-Unsubscribe header

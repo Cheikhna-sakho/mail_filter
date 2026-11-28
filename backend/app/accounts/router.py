@@ -9,6 +9,7 @@ from app.connectors.type import ConnectorError
 from app.database.database import session
 from app.keychain import keychain
 from app.mails.model import Mail
+from app.sorting.service import sort_mails
 
 from .model import Account
 from .service import detected_auth_servers
@@ -82,6 +83,8 @@ def set_auth_server(account_id: int, choice: AuthServerChoice, request: Request)
         account.auth_server = server
         s.add(account)
         s.commit()
+        if server is not None:
+            sort_mails(s, account_id, again=True)     # the table of services may now apply
         return _account_out(s, account)
 
 

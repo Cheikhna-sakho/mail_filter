@@ -29,6 +29,7 @@ from app.labels.model import MailLabel
 from app.mails.extraction import extract, signals
 from app.mails.model import Mail
 from app.sorting.model import Decision
+from app.sorting.service import sort_mails
 
 logger = logging.getLogger("mailfilter.sync")
 
@@ -123,6 +124,12 @@ class SyncService:
             account.last_sync = now()
             s.add(account)
             s.commit()
+            try:
+                # Mails that could be imported are sorted even if the sync stopped on an error.
+                sort_mails(s, account_id)
+            except Exception:  # sorting must never make a sync fail
+                s.rollback()
+                logger.exception("Sorting after the sync of account %s failed", account_id)
         logger.info("Account %s synced: %d new mails", account_id, added)
         return added
 

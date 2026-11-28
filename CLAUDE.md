@@ -5,8 +5,9 @@ Local mail sorting app: connects to mailboxes in read-only mode, shows every mai
 ## Where the project stands
 
 - **Done (milestone 1 of `spec.md`)**: IMAP mailboxes, initial and incremental sync, mails by date, search, settings screen.
-- **In progress (milestones 3 and 4)**: the tables (`labels`, `contact_rules`, `mail_labels`, `embeddings`, `decisions`) and the three steps of the sorting engine exist and are tested (`sorting/thread.py`, `rules.py`, `history.py`). **Nothing calls them yet**: no pipeline after a sync, no route, no screen, no embeddings provider. Step 1 of milestone 3 is in: the nine default labels and the table of known services (`labels/defaults.py`, `labels/service_domains.csv`: **a draft, not read until `config.DOMAIN_TABLE_REVIEWED`**), the header signals of each mail (`list_unsubscribe`, `sender_auth`, `auth_server`), and a sync that keeps a mail's row, labels and journal when its folder is imported again.
-- **Not built yet**: Gmail and Outlook connectors, the pipeline and the automatic mode, the label routes, the "À trier" screen, manual corrections, the reliability page. The backend calls no model and no API besides the mail servers.
+- **In progress (milestone 3, steps 1 and 2 of 7 done)**: the pipeline runs after each sync (`sorting/service.py`): thread, contact rule, known service (`domain_table`), `List-Unsubscribe`. It writes `mail_labels` and one line of the `decisions` journal per decision, including suggestions held back (`withheld` + `reason`). The nine default labels and the table of known services exist (`labels/defaults.py`, `labels/service_domains.csv`: **a draft, not read until `config.DOMAIN_TABLE_REVIEWED`**; `python -m app.labels.review` lists the sender domains really imported, to review it against). Each mailbox has an authentication server the user confirms in the settings. **No route and no screen for labels yet**: labels and rules can only be created in the database, so on a real install the pipeline finds nothing to put.
+- **Milestone 4**: `sorting/history.py` and the vectors store are tested but the pipeline does not call them: no embeddings provider.
+- **Not built yet**: Gmail and Outlook connectors, the switch to automatic mode, the label routes, the "À trier" screen, manual corrections, the reliability page. The backend calls no model and no API besides the mail servers.
 - **`evals/`**: the offline comparison of the sorting methods (rules, Jev, LLM, history), on two public mailboxes (Enron) whose reports are versioned. This is where every figure about sorting quality comes from.
 - **No figure without a source**: a number about sorting quality is only written (README, spec, comments) if a report committed under `evals/datasets/` gives it. `spec.md` ("What the evals show") quotes the two Enron reports; `DECISIONS.md` records the choices behind them and when they were made.
 
@@ -27,13 +28,13 @@ backend/app/
 ├── application.py     builds the FastAPI app (routers, background sync task)
 ├── config.py          every tunable setting
 ├── database/          SQLite engine and sessions
-├── accounts/          router.py (routes), model.py (table), type.py (inputs / outputs)
-├── mails/             router.py, model.py, type.py, extraction.py (re-exports shared/mailtext)
+├── accounts/          router.py (routes), service.py (detected authentication server), model.py (table), type.py (inputs / outputs)
+├── mails/             router.py, service.py (one mail per Message-ID), model.py, type.py, extraction.py (re-exports shared/mailtext)
 ├── sync/              router.py, service.py
 ├── connectors/        base.py (interface), type.py, imap/client.py (read-only wrapper), imap/connector.py
 ├── labels/            model.py (labels, contact_rules, mail_labels), type.py (vocabulary, which validations vote, which sources only propose), defaults.py + service_domains.csv (default labels, known services)
 ├── embeddings/        base.py (provider interface, none configured), model.py, store.py (vectors in SQLite)
-├── sorting/           type.py (Suggestion), thread.py, rules.py, history.py, examples.py, model.py (decisions journal)
+├── sorting/           service.py (the pipeline), type.py (Suggestion, Withheld, actions), thread.py, rules.py, domains.py, newsletter.py, history.py, examples.py, model.py (decisions journal)
 └── keychain/          mailbox passwords (keyring)
 backend/tests/         pytest, no network
 ```
@@ -103,7 +104,7 @@ frontend/src/
 - **Interface in French**: everything shown to the user (UI text, and error messages returned by the API and displayed as is).
 - A threshold or a sorting parameter is set in a single configuration file, never hard-coded. A value shared by the app and the evals (excerpt length) is set in `shared/mailtext`.
 - **A threshold is chosen on the validation split and verified on the test split**, never read on the mails used to announce the result. Every rate comes with its count and its Wilson interval (`evaluation/metrics.py`).
-- The sorting engine follows the order of `spec.md` (thread → rules → history → to sort). Every step returns a `Suggestion` (`sorting/type.py`) with its `source`, `confidence` and `method_version`; rules only exist for contact labels.
+- The sorting engine follows the order of `spec.md` (thread → rules → history → to sort); for topic labels the known services and `List-Unsubscribe` come after the thread. Running the pipeline twice must change nothing (`sort_mails`, `again=True` after a change of labels, rules or server). Every step returns a `Suggestion` (`sorting/type.py`) with its `source`, `confidence` and `method_version`; rules only exist for contact labels.
 - **`domain_table` and `list_unsubscribe` only propose** (`PROPOSING_SOURCES`), and the table of services only applies to a sender domain the mail server authenticated (`DECISIONS.md` 8 and 9). Contact rules written by the user validate directly.
 - **A mail keeps its `id`**: labels, decisions and vectors point to it. Never delete and re-create mails of a folder; match them (`sync/service.py`, `same_mail_key`).
 - **Only examples vote**: labels validated by the user, a rule, the thread or an import. A label validated by the engine (`validated_by = auto`) never votes and is never copied along a thread (`sorting/examples.py`, `DECISIONS.md` 6).
