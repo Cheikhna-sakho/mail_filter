@@ -121,3 +121,29 @@ def test_an_old_database_gets_the_new_columns_and_keeps_its_rows(tmp_path):
         assert mail.list_unsubscribe is None and mail.sender_auth is None     # not read yet
         assert s.get(Label, 1).default_key is None
     assert migrate(engine) == []                                              # nothing left to add
+
+
+# ---------------------------------------------------------------- review of the table
+
+def test_sender_domains_of_the_imported_mails(tmp_path):
+    """What the user reads the table against: the domains really seen, how many of their
+    mails were authenticated, and the line of the table that covers them."""
+    from app.labels.review import sender_domain_rows
+    table = read_service_domains()
+    listed = next(iter(table))
+    engine = create_db_engine(tmp_path / "app.db")
+    with session(engine) as s:
+        senders = [(f"info@mail.{listed}", "dmarc", True), (f"info@mail.{listed}", "fail", False),
+                   (f"autre@{listed}", None, None), ("ami@gmail.com", "dkim", False),
+                   ("x@inconnu.example", "none", False)]
+        for n, (address, auth, unsubscribe) in enumerate(senders):
+            s.add(Mail(account_id=1, provider_id=f"INBOX:1:{n}", sender_address=address,
+                       sender_auth=auth, list_unsubscribe=unsubscribe))
+        s.commit()
+    rows = {r["domain"]: r for r in sender_domain_rows(tmp_path / "app.db")}
+    sub = rows[f"mail.{listed}"]
+    assert (sub["mails"], sub["auth_known"], sub["auth_ok"], sub["auth_ok_share"]) == (2, 2, 1, "0.50")
+    assert (sub["table_domain"], sub["table_label"], sub["list_unsubscribe"]) == (listed, table[listed], 1)
+    assert rows[listed]["auth_ok_share"] == "" and rows[listed]["auth_known"] == 0       # not read yet
+    assert rows["gmail.com"]["webmail"] == "yes" and rows["gmail.com"]["table_domain"] == ""
+    assert rows["inconnu.example"]["table_domain"] == ""
