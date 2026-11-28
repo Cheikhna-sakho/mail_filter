@@ -27,6 +27,9 @@ class Mail(SQLModel, table=True):
     subject: str = ""
     excerpt: str = ""
     source_folder: str = ""
+    # True while its folder is being imported again (the server renumbered it) and this mail
+    # has not been found again yet: see sync/service.py.
+    reimport_pending: bool = False
     # --- Header signals (shared/mailtext `signals`). None: imported before these columns
     # existed and not read again yet (sync/service.py reads these headers alone, read-only).
     list_unsubscribe: Optional[bool] = None              # the mail has a List-Unsubscribe header
