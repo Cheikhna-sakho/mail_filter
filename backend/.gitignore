@@ -1,0 +1,5 @@
+# Python caches
+__pycache__/
+
+# Demo database of the screenshots: ignored until its data is confirmed fully fictional
+/captures/data/
