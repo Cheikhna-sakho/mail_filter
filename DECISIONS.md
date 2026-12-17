@@ -9,11 +9,13 @@ Newest last.
 - **Decided**: 2026-11-20, before the first evaluation.
 - **Rule**: a number about sorting quality is only written (README, `spec.md`, comments, an interview
   answer) if a report committed under `evals/datasets/` gives it, with its count and its confidence
-  interval. The report must be rebuilt from the repository alone:
-  `python3 -m app.main run --dataset datasets/<name> --chronological --curve --offline`.
+  interval. The report must be rebuilt from the repository and the public corpus, without a key:
+  `python3 -m app.main fetch-enron`, then `python3 -m app.main run --dataset datasets/<name> --chronological --curve --offline`.
 - **Why**: the first version of `spec.md` stated "95 to 98%" and "~97%" from trials whose mails and
   reports were never kept. Nobody, the author included, could check them.
-- **Consequence**: the public dataset is versioned with every API answer (`api_cache.json.gz`). Figures
+- **Consequence**: the list of the mails used (`manifest.csv`, with their SHA-256) is versioned with every
+  API answer (`api_cache.json.gz`). The mails are not: they come from real people, and `fetch-enron` rebuilds
+  them from the public source and checks each one. Figures
   on private mails can be quoted only as "measured on my own mailbox, not reproducible by a third party".
 
 ## 2. Confidence of the nearest-neighbor vote: a missing voter counts against

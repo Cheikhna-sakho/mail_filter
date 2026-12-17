@@ -5,15 +5,17 @@ where each mail keeps the folder its owner had filed it in. English mails, 2000â
 
 | File | Content | Rebuilt with |
 |---|---|---|
-| `mails.csv` | 1,062 mails: 9 folders + the "(no folder)" class, with their split | `dataset-enron --user lokay-m --max-per-folder 150` |
+| `manifest.csv` | the mails used: identifier, path in the corpus, split, SHA-256 | `dataset-enron --user lokay-m --max-per-folder 150 --manifest` |
+| `mails.csv` (not versioned) | 1,062 mails: 9 folders + the "(no folder)" class, with their split | `fetch-enron` |
 | `folders.csv` | one description per folder, written by the LLM from history mails, not proofread | `prepare --dataset datasets/enron-lokay-m --generate-descriptions` |
-| `api_cache.json.gz` | every answer of Jev, the LLM and the embeddings model | `run` (with the keys) |
-| `report.md`, `results_detail.csv` | the results | `run --dataset datasets/enron-lokay-m --chronological --curve` |
+| `api_cache.json.gz` | every answer of Jev, the LLM and the embeddings model (embeddings computed from the public corpus: not readable, but part of the meaning can in theory be reconstructed) | `run` (with the keys) |
+| `report.md`, `results_detail.csv` (detail not versioned) | the results | `run --dataset datasets/enron-lokay-m --chronological --curve` |
 
-Rebuild the report from this folder alone, without any key and without sending anything (a few seconds):
+Rebuild the report without any key and without sending any mail (a few seconds):
 
 ```bash
-cd evals && python3 -m app.main run --dataset datasets/enron-lokay-m --chronological --curve --offline
+cd evals && python3 -m app.main fetch-enron     # once: downloads the public corpus and checks every mail
+python3 -m app.main run --dataset datasets/enron-lokay-m --chronological --curve --offline
 ```
 
 The same command without `--offline`, with the keys, calls the APIs again for anything missing from the cache.

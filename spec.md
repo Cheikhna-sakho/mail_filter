@@ -13,7 +13,7 @@ Out of V0: writing to the mailboxes (moving, labelling), multiple users, server 
 
 ## What the evals show (source: the committed reports)
 
-Every figure below comes from two reports versioned with their data, and can be rebuilt from the repository without a key (`evals/README.md`):
+Every figure below comes from two versioned reports, and can be rebuilt without a key from the repository and the public corpus, whose mails are downloaded and checked one by one (`evals/README.md`):
 
 - **L**: [`evals/datasets/enron-lokay-m/report.md`](evals/datasets/enron-lokay-m/report.md), 9 folders, 213 test mails;
 - **K**: [`evals/datasets/enron-kitchen-l/report.md`](evals/datasets/enron-kitchen-l/report.md), 35 folders, 564 test mails.

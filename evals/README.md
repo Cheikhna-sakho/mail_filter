@@ -69,17 +69,21 @@ Tests: `python3 -m unittest discover -s tests -t .`
 
 ## The public baseline: Enron
 
-Two mailboxes of the public Enron corpus (English mails), in chronological mode. Everything is versioned:
-the mails, the folder descriptions, every API answer and the report.
+Two mailboxes of the public Enron corpus (English mails), in chronological mode. The folder descriptions,
+every API answer and the reports are versioned. **The mails are not**: they are real mails from real people.
+`manifest.csv` lists the exact mails used for each mailbox, with the SHA-256 of each one.
 
 | | Mails | Folders | Test mails | Report |
 |---|---|---|---|---|
 | **L** [`datasets/enron-lokay-m/`](datasets/enron-lokay-m/) | 1,062 | 9 | 213 (40 "no folder") | [report](datasets/enron-lokay-m/report.md) |
 | **K** [`datasets/enron-kitchen-l/`](datasets/enron-kitchen-l/) | 2,818 | 35 | 564 (41 "no folder") | [report](datasets/enron-kitchen-l/report.md) |
 
-Each report is rebuilt from the repository alone, without a key:
+Each report is rebuilt without a key. `fetch-enron` downloads the corpus from its public source (443 MB),
+checks its SHA-256, rebuilds the mails and compares each one with the manifest; it fails if one is missing
+or differs:
 
 ```bash
+python3 -m app.main fetch-enron     # once; --archive FILE or --url MIRROR if the source is unavailable
 python3 -m app.main run --dataset datasets/enron-lokay-m --chronological --curve --offline
 python3 -m app.main run --dataset datasets/enron-kitchen-l --chronological --curve --offline
 ```
@@ -203,7 +207,10 @@ curl -LO https://www.cs.cmu.edu/~enron/enron_mail_20150507.tar.gz && tar xzf enr
 python3 -m app.main dataset-enron --maildir maildir --user lokay-m --max-per-folder 150
 ```
 
-The dataset is written to `datasets/enron-<user>/mails.csv`. Each mail keeps the folder its owner had
+For the two mailboxes of the baseline, `python3 -m app.main fetch-enron` does all of this and checks the result.
+
+The dataset is written to `datasets/enron-<user>/mails.csv`, ignored by git. `--manifest` also writes the list
+of the mails used. Each mail keeps the folder its owner had
 filed it in.
 
 ### From your own mailbox (private)
@@ -313,4 +320,6 @@ of "correct among filed" is still acceptable to you, and if it leaves the "no fo
 - To send as little as possible, add `--history-only` to `run` and do not use `--generate-descriptions`: the pseudonymized mails then only go to the embeddings model (Mistral), nothing goes to TypeSafe or to the LLM.
 - `--anonymize` is a best effort, not a guarantee: a person named only inside a body, who never wrote to the mailbox, is not known to the tool and stays in the text. Read a few pseudonymized mails before sending anything: `python3 -m app.main show --dataset private --anonymize --count 10` prints them exactly as an API would receive them, and sends nothing.
 - Everything derived from real mails (`mails.csv`, the cache, the report, the detail) is written under `private/` and ignored by git, wherever it is under `evals/`. Do not share these files, and delete them once the test is done.
+- **The cache contains embeddings computed from the public Enron corpus.** They are not readable, but part of the
+  meaning can in theory be reconstructed.
 - Nothing in this repository documents how TypeSafe or Mistral store and use what they receive: read their terms before sending real mails, even pseudonymized.

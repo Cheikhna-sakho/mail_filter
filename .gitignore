@@ -42,10 +42,15 @@ evals/**/api_cache*
 evals/**/report*.md
 evals/**/results_detail*.csv
 evals/**/detail_*.csv
-# … except the public dataset (Enron) and the fictional examples, versioned on purpose
-# so that the published figures can be rebuilt from the repository.
+# … except the fictional examples, and what rebuilds the published figures (Enron): the list
+# of the mails used, the folder descriptions, the API answers and the reports.
 !evals/datasets/**
 !evals/example/**
+# The Enron mails themselves, and the files that quote their subjects and addresses, are
+# never versioned: `python3 -m app.main fetch-enron`, then `run`, rebuild them.
+evals/datasets/**/mails.csv
+evals/datasets/**/results_detail*.csv
+evals/datasets/**/folders_review.md
 
 # Frontend
 frontend/node_modules/

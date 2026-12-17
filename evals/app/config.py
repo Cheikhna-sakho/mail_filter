@@ -26,6 +26,16 @@ EXCERPT_LENGTH = mailtext.EXCERPT_LENGTH  # set in shared/mailtext: the same val
 NO_FOLDER = "(no folder)"     # expected answer of a mail that must stay "to sort"
 SPLIT_SHARES = (0.6, 0.2, 0.2)  # history / validation / test, from the oldest to the most recent mails
 HOLDOUT_ONE_IN = 5            # about one folder in 5 is held out and feeds the "no folder" class (0: none)
+
+# --- Enron corpus: the mails are not versioned, `fetch-enron` rebuilds them and checks these values
+ENRON_URL = "https://www.cs.cmu.edu/~enron/enron_mail_20150507.tar.gz"
+ENRON_SHA256 = "b3da1b3fe0369ec3140bb4fbce94702c33b7da810ec15d718b3fadf5cd748ca7"
+ENRON_MAX_PER_FOLDER = 150
+ENRON_MIN_PER_FOLDER = 5
+ENRON_DATASETS = {  # mailbox: SHA-256 of its mails.csv
+    "lokay-m": "13ea7a00a19a6f86cb41469e342dac47f367937e59f608c4c4a77ad4ee30604d",
+    "kitchen-l": "307efecb33dbd83288e484b418ce657c23ee135a190624bf284009dbfc21933b",
+}
 PUBLIC_DIRS = ("datasets", "example")  # under evals/: public or fictional mails, the only ones sent as they are
 
 # --- Rules
@@ -137,6 +147,15 @@ def parse_args(argv=None) -> argparse.Namespace:
     p.add_argument("--min-per-folder", type=int, default=5,
                    help="smaller folders go to the \"no folder\" class (default 5)")
     p.add_argument("--output", help="default datasets/enron-<user>/mails.csv")
+    p.add_argument("--manifest", action="store_true",
+                   help="also write manifest.csv, the list of the mails used with their SHA-256")
+
+    p = commands.add_parser("fetch-enron", help="rebuilds the mails of the versioned Enron datasets",
+                            description="Downloads the public Enron corpus (443 MB), checks it, and rebuilds the "
+                                        "mails.csv of the versioned datasets. Fails if a mail is missing or differs.")
+    p.add_argument("--maildir", default="maildir", help="where the corpus goes (default ./maildir, ignored by git)")
+    p.add_argument("--archive", help="use this copy of the archive instead of downloading it")
+    p.add_argument("--url", default=ENRON_URL, help="download from a mirror: the archive is checked all the same")
 
     p = commands.add_parser("prepare", help="creates folders.csv from the mails",
                             description="Creates folders.csv (list of folders + descriptions) from the mails.")
