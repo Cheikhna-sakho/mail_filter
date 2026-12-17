@@ -15,6 +15,7 @@ import re
 import sys
 
 from app.dataset.csv_file import write_mails
+from app.dataset.enron.manifest import manifest_rows, write_manifest
 from app.dataset.extraction import dataset_row
 from app.dataset.selection import finalize, print_summary
 
@@ -36,11 +37,11 @@ def read_mail(path, folder):
     return row
 
 
-def build_from_enron(args):
-    root = os.path.join(os.path.expanduser(args.maildir), args.user)
+def select_mails(maildir, user, max_per_folder, min_per_folder):
+    """The mails of the dataset, each with the `path` of its file under `maildir`, and the stats."""
+    root = os.path.join(maildir, user)
     if not os.path.isdir(root):
         sys.exit(f"Folder not found: {root}")
-    output = args.output or os.path.join("datasets", f"enron-{args.user}", "mails.csv")
 
     # All mails of the thematic folders; subfolders are flattened
     # ("projects/alpha" becomes a folder in its own right).
@@ -51,9 +52,18 @@ def build_from_enron(args):
         if folder == "." or folder.split("/")[0].lower() in IGNORED_FOLDERS:
             continue
         for name in sorted(files):
-            all_mails.append(read_mail(os.path.join(folder_path, name), folder))
+            path = os.path.join(folder_path, name)
+            all_mails.append(dict(read_mail(path, folder),
+                                  path=os.path.relpath(path, maildir).replace(os.sep, "/")))
+    return finalize(all_mails, max_per_folder, min_per_folder)
 
-    final, stats = finalize(all_mails, args.max_per_folder, args.min_per_folder)
+
+def build_from_enron(args):
+    maildir = os.path.expanduser(args.maildir)
+    output = args.output or os.path.join("datasets", f"enron-{args.user}", "mails.csv")
+    final, stats = select_mails(maildir, args.user, args.max_per_folder, args.min_per_folder)
     write_mails(output, final)
+    if args.manifest:
+        write_manifest(os.path.join(os.path.dirname(output), "manifest.csv"), manifest_rows(final, maildir))
     print_summary(final, stats, output)
     print("Next step: python3 -m app.main prepare --dataset", os.path.dirname(output), "--generate-descriptions")

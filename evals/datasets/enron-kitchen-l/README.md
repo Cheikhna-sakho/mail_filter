@@ -6,16 +6,18 @@ it was added to check whether the conclusions drawn from `enron-lokay-m` hold el
 
 | File | Content | Rebuilt with |
 |---|---|---|
-| `mails.csv` | 2,818 mails: 35 folders + the "(no folder)" class, with their split | `dataset-enron --user kitchen-l --max-per-folder 150` |
+| `manifest.csv` | the mails used: identifier, path in the corpus, split, SHA-256 | `dataset-enron --user kitchen-l --max-per-folder 150 --manifest` |
+| `mails.csv` (not versioned) | 2,818 mails: 35 folders + the "(no folder)" class, with their split | `fetch-enron` |
 | `folders.csv` | type and descriptions of each folder (written by the LLM from history mails) | `prepare --dataset datasets/enron-kitchen-l --generate-descriptions` |
-| `folders_review.md` | readable copy of `folders.csv`, to proofread | `prepare --dataset datasets/enron-kitchen-l` |
-| `api_cache.json.gz` | every answer of Jev, the LLM and the embeddings model | `run` (with the keys) |
-| `report.md`, `results_detail.csv` | the results | `run --dataset datasets/enron-kitchen-l --chronological --curve` |
+| `folders_review.md` (not versioned) | readable copy of `folders.csv`, to proofread | `prepare --dataset datasets/enron-kitchen-l` |
+| `api_cache.json.gz` | every answer of Jev, the LLM and the embeddings model (embeddings computed from the public corpus: not readable, but part of the meaning can in theory be reconstructed) | `run` (with the keys) |
+| `report.md`, `results_detail.csv` (detail not versioned) | the results | `run --dataset datasets/enron-kitchen-l --chronological --curve` |
 
-Rebuild the report from this folder alone, without any key and without sending anything:
+Rebuild the report without any key and without sending any mail:
 
 ```bash
-cd evals && python3 -m app.main run --dataset datasets/enron-kitchen-l --chronological --curve --offline
+cd evals && python3 -m app.main fetch-enron     # once: downloads the public corpus and checks every mail
+python3 -m app.main run --dataset datasets/enron-kitchen-l --chronological --curve --offline
 ```
 
 Models: `jev-1.13.0`, `mistral-small-latest`, `mistral-embed`, called on 2026-11-20. The first run sent 8
