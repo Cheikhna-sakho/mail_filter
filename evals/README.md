@@ -94,8 +94,12 @@ Figures of those reports, on the test split, with the 95% Wilson interval:
 |---|---|---|---|---|
 | History (nearest neighbors) | 80.9% [74.4–86.1] | files 38.0% of the mails, 96.3% [89.7–98.7] correct (78/81) | 49.1% [44.9–53.4] | no threshold reaches 95% on validation |
 | Jev | 57.8% [50.4–64.9] | no threshold reaches 95% | 30.2% [26.4–34.3] | no threshold reaches 95% |
-| LLM (`mistral-small-latest`) | 45.1% [37.9–52.5] | no threshold reaches 95% | 18.7% [15.6–22.4] | no threshold reaches 95% |
+| LLM (`mistral-small-latest`) | 45.1% [37.9–52.5] | no threshold reaches 95% | 18.2% [15.1–21.7] (95/523, 16 without an answer) | no threshold reaches 95% |
 | Sender rules, on the mails they cover | 95.8% [88.3–98.6] (68/71) | — | 55.6% [39.6–70.5] (20/36) | — |
+
+**No answer = failure.** These scores cover the test mails that have a folder (173 on L, 523 on K), and a mail
+left without an answer counts as a failure. Only the LLM on K is concerned: it left 16 mails unanswered, hence
+95/523. Section 1 of the report gives 18.7% (95/507) because it only counts the mails that got an answer.
 
 The cascade rules → history, four ways of using the rules (section 4 of each report; filed, then correct among filed):
 
